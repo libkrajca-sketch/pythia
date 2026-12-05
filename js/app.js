@@ -1,8 +1,8 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE } from './config.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY } from './config.js';
 import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
-import { computePlan } from './plan.js';
+import { computePlan, kellyPct } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
 import { createJournal, pnlOf } from './trades.js';
@@ -59,13 +59,39 @@ function events() {
   const list = A.ev.filter(e => show[e.layer] && e.imp >= 3).slice().reverse();
   $('evs').innerHTML = list.length ? list.map(e => '<li><button class="ev" data-t="' + e.t + '"><time>' + (e.ot ? dstr(e.ot) : tstr(e.t)) + '</time><strong><span class="tag" style="background:' + COL[e.layer] + '"></span>' + esc(e.title) + '</strong><p>' + esc(e.txt || '') + (e.url ? ' <a href="' + esc(e.url) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p></button></li>').join('') : '<li class="note">Žádné události ve vybraných vrstvách.</li>';
 }
+// Odkud vzít pravděpodobnost výhry pro Kellyho: deník (≥ KELLY.minTrades uzavřených) → edge čerstvého signálu na 1D → nic
+function kellyFor(x) {
+  const done = journal.all().filter(t => t.status === 'closed' && t.r != null);
+  if (done.length >= KELLY.minTrades) {
+    const win = done.filter(t => t.r > 0), loss = done.filter(t => t.r <= 0), W = win.length / done.length;
+    const R = win.length && loss.length ? (win.reduce((a, t) => a + t.r, 0) / win.length) / (-loss.reduce((a, t) => a + t.r, 0) / loss.length || 1) : x.rr;
+    return { pct: kellyPct(W, R, KELLY), src: 'deník ' + done.length + ' obchodů, úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
+  }
+  const E = edgeCache['1d'];
+  if (E && PS) {
+    const groups = PS.parts.filter(p => p.text.endsWith('(1D)')).map(p => p.text.slice(0, -5));
+    const rows = E.rows.filter(r => groups.includes(r.group) && r.n >= EDGE.minN && r[EDGE.mainH]);
+    if (rows.length) {
+      // stejný směr jako signál → jeho úspěšnost a poměr zisk/ztráta; opačný směr → obrácené
+      const r = rows.sort((a, b) => b.n - a.n)[0], m = r[EDGE.mainH], same = (r.dir > 0) === x.L;
+      const W = same ? m.win : 1 - m.win, R = m.payoff ? (same ? m.payoff : 1 / m.payoff) : 1;
+      return { pct: kellyPct(W, R, KELLY), src: 'edge: ' + r.group + ' (' + r.n + '×), úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
+    }
+  }
+  return null;
+}
 function plan() {
-  const cap = +$('cap').value || 0, r = +$('risk').value;
+  const cap = +$('cap').value || 0, useKelly = $('risk').value === 'kelly', r = useKelly ? 1 : +$('risk').value;
   plans = computePlan(A, candles, cap, r, PS ? PS.bias : null).plans;
+  plans.forEach(x => {
+    x.kelly = kellyFor(x);
+    if (useKelly) { const f = x.kelly ? x.kelly.pct / r : 0; x.qty *= f; x.notional *= f; x.lev *= f; x.risk *= f; }
+  });
   $('tfp').textContent = LBL[tf];
   $('plans').innerHTML = plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
-    [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')]]
-      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl><div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
+    [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')],
+      ['Kelly ½', x.kelly ? (x.kelly.pct ? x.kelly.pct.toFixed(1).replace('.', ',') + ' % kapitálu' : 'bez edge – nevstupovat') : 'málo dat']]
+      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl>' + (x.kelly ? '<p class="note" style="margin:6px 0 0">Kelly z: ' + esc(x.kelly.src) + '</p>' : '') + '<div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
   store.set('pythia.cap', $('cap').value); store.set('pythia.risk', $('risk').value);
 }
 function alertsUI() {
@@ -256,6 +282,12 @@ async function boot() {
   syncStatus({ state: 'off', msg: '', last: null, connected: sync.connected() });
   // ostatní timeframy pro Pythia skóre (na pozadí)
   Promise.all(['4h', '1w'].map(k => getTF(k).catch(() => null))).then(() => { computeScore(); plan(); });
+  // edge 1D na pozadí (pro Kellyho), jen při živých datech
+  if (live) fetchKlinesAll('1d', EDGE.bars['1d']).then(c => {
+    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: sentEv });
+    edgeCache['1d'] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
+    if (tf === '1d') renderEdge(); plan();
+  }).catch(() => {});
   sync.start(() => checkTrades());
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);

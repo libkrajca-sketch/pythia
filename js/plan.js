@@ -22,3 +22,10 @@ export function computePlan(A, candles, cap, riskPct, bias = null) {
   plans.forEach(x => x.badge = x === pick ? 'Preferovaný' : x.rr < PLAN.minRR ? 'Slabé R:R – čekat' : bias === 0 ? 'Skóre neutrální' : 'Proti skóre');
   return { plans, pick, bull, noLevelAbove: !above.length, noLevelBelow: !below.length };
 }
+
+// Kellyho riziko v % kapitálu. W = pravděpodobnost výhry, R = poměr zisk/ztráta (R:R). Vrací 0, když edge chybí.
+export function kellyPct(W, R, K) {
+  if (!(W > 0) || !(R > 0)) return 0;
+  const f = W - (1 - W) / R;
+  return Math.max(0, Math.min(K.maxPct, f * K.fraction * 100));
+}

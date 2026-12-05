@@ -60,6 +60,10 @@ export const SCORE = {
   long: 60, short: 40, fgLow: 20, fgHigh: 80
 };
 
+// Kelly: f = W − (1 − W) / R; fraction = část Kellyho (½ = konzervativní), maxPct = strop rizika na obchod v %,
+// minTrades = od kolika uzavřených obchodů v deníku brát úspěšnost z deníku místo z edge
+export const KELLY = { fraction: 0.5, maxPct: 3, minTrades: 10 };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

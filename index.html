@@ -63,7 +63,7 @@
     <h2>Plán obchodu · <span id="tfp">1D</span></h2>
     <form class="form" id="pf">
       <label>Kapitál (USD)<input id="cap" type="number" inputmode="decimal" min="10" step="10" value="5000"></label>
-      <label>Riziko na obchod<select id="risk"><option value="0.5">0,5 %</option><option value="1" selected>1 %</option><option value="2">2 %</option></select></label>
+      <label>Riziko na obchod<select id="risk"><option value="0.5">0,5 %</option><option value="1" selected>1 %</option><option value="2">2 %</option><option value="kelly">Kelly ½</option></select></label>
     </form>
     <div class="plans" id="plans"></div>
     <form class="tform" id="tform" hidden>
@@ -79,7 +79,7 @@
       <label class="sw">Vstup tržně teď (jinak čeká limitní příkaz)<input id="tf-market" type="checkbox"></label>
       <div class="row2"><button class="btn primary" type="submit">Potvrdit obchod</button><button class="btn" type="button" id="tf-cancel">Zrušit</button></div>
     </form>
-    <p class="note" style="margin:12px 0 0">Mechanická pravidla z úrovní a ATR, ne investiční doporučení. Velikost pozice = riziko / vzdálenost ke stop-lossu.</p>
+    <p class="note" style="margin:12px 0 0">Mechanická pravidla z úrovní a ATR, ne investiční doporučení. Velikost pozice = riziko / vzdálenost ke stop-lossu. Kelly ½ = polovina Kellyho kritéria, strop 3 % kapitálu.</p>
   </section>
 
   <section class="card">

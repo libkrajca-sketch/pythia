@@ -173,15 +173,17 @@ export function edgeStats(c, ev, hz) {
     g.n++;
     hz.forEach(h => {
       const r = ret(e.i, h); if (r == null) return;
-      const x = g.h[h] || (g.h[h] = { k: 0, sum: 0, win: 0 });
-      const d = r * e.dir; x.k++; x.sum += d; if (d > 0) x.win++;
+      const x = g.h[h] || (g.h[h] = { k: 0, sum: 0, win: 0, gain: 0, loss: 0 });
+      const d = r * e.dir; x.k++; x.sum += d; if (d > 0) { x.win++; x.gain += d; } else x.loss -= d;
     });
   });
   const rows = Object.values(groups).map(g => {
     const out = { group: g.group, dir: g.dir, layer: g.layer, n: g.n };
     hz.forEach(h => {
       const x = g.h[h]; const b = base[h];
-      out[h] = x && x.k ? { k: x.k, avg: x.sum / x.k, win: x.win / x.k, edge: x.sum / x.k - b.avg * g.dir, baseWin: g.dir > 0 ? b.upRate : 1 - b.upRate } : null;
+      // payoff = průměrný zisk / průměrná ztráta (pro Kellyho)
+      out[h] = x && x.k ? { k: x.k, avg: x.sum / x.k, win: x.win / x.k, edge: x.sum / x.k - b.avg * g.dir, baseWin: g.dir > 0 ? b.upRate : 1 - b.upRate,
+        payoff: x.win && x.k - x.win ? (x.gain / x.win) / (x.loss / (x.k - x.win)) : null } : null;
     });
     return out;
   });
