@@ -65,7 +65,7 @@ export function analyze(c, opts) {
     lr = i; const strong = volOk(i);
     const txt = 'Pásmo ' + usd(rl) + ' – ' + usd(rh) + ' (20 svíček). Close ' + usd(C[i]) + (up ? ' nad horní' : ' pod dolní') + ' hranou' + (strong ? ', potvrzeno objemem.' : '.');
     add(i, { kind: 'pattern', strong, dir: up ? 1 : -1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + (up ? 'Break ↑' : 'Break ↓'), title: 'Konsolidace a následný break ' + (up ? 'nahoru' : 'dolů'), txt });
-    pats.push({ strong, dir: up ? 1 : -1, segs: [[i - 20, rh, i, rh, 0], [i - 20, rl, i, rl, 0]] });
+    pats.push({ kind: 'two', name: 'Konsolidace', strong, dir: up ? 1 : -1, start: i - 20, end: i, up: [i - 20, rh, i, rh], lo: [i - 20, rl, i, rl], brk: { i, p: C[i] }, target: up ? rh + (rh - rl) : rl - (rh - rl) });
   }
   // Pivoty
   const k = 5, ph = [], pl = [];
@@ -88,7 +88,7 @@ export function analyze(c, opts) {
           add(a, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V1' : 'D1', title: nm + ' – první test', txt: 'Úroveň ' + usd(pa) + '.' });
           add(b, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V2' : 'D2', title: nm + ' – druhý test', txt: 'Úroveň ' + usd(pb) + ', neckline ' + usd(neck) + '.' });
           add(j, { kind: 'pattern', strong, dir: top ? -1 : 1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + nm, title: nm + ' a následný break', txt: 'Close ' + usd(C[j]) + (top ? ' pod' : ' nad') + ' neckline ' + usd(neck) + '. Cíl podle výšky formace: ' + usd(top ? neck - (pa - neck) : neck + (neck - pa)) + '.' });
-          pats.push({ strong, dir: top ? -1 : 1, segs: [[a, pa, b, pb, 0], [a, neck, j, neck, 1]] });
+          pats.push({ kind: 'double', name: nm, strong, dir: top ? -1 : 1, start: a, end: j, peaks: [[a, pa], [b, pb]], neck: [a, neck, j, neck], brk: { i: j, p: C[j] }, target: top ? neck - (pa - neck) : neck + (neck - pa) });
           break;
         }
       }
@@ -123,7 +123,9 @@ export function analyze(c, opts) {
     const touches = hs.length + ls.length;
     if (j < 0) {
       if (en >= last - 15 && U.at(last) > D.at(last)) {
-        pats.push({ strong: true, forming: true, dir: 0, upper: U.at(n - 1), lower: D.at(n - 1), segs: [[st, U.at(st), n - 1, U.at(n - 1), 0], [st, D.at(st), n - 1, D.at(n - 1), 0]] });
+        // protáhnout hrany až k vrcholu (průsečíku), nejvýš 40 svíček do budoucna
+        const dm = U.m - D.m, apex = dm < 0 ? Math.min(Math.round(st + (U.at(st) - D.at(st)) / -dm), n - 1 + 40) : n - 1 + 20;
+        pats.push({ kind: 'two', name: type, forming: true, strong: true, dir: 0, start: st, end: apex, up: [st, U.at(st), apex, U.at(apex)], lo: [st, D.at(st), apex, D.at(apex)], upper: U.at(n - 1), lower: D.at(n - 1) });
         add(en, { kind: 'forming', dir: 0, imp: 4, short: 'Tvoří se: ' + type, title: type + ' – tvoří se', txt: 'Horní hrana teď ~' + usd(U.at(n - 1)) + ', dolní ~' + usd(D.at(n - 1)) + '. Čekej na close mimo formaci.', upper: U.at(n - 1), lower: D.at(n - 1) });
         busy = en;
       }
@@ -131,14 +133,21 @@ export function analyze(c, opts) {
     }
     const strong = (volOk(j) ? 1 : 0) + (touches >= 5 ? 1 : 0) + (bias === dir ? 1 : 0) >= 2;
     add(j, { kind: 'pattern', strong, dir, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + type, title: type + ' a break ' + (dir > 0 ? 'nahoru' : 'dolů'), txt: touches + ' dotyků hran' + (volOk(j) ? ', break s vysokým objemem' : '') + (bias && bias !== dir ? ', break proti typickému směru' : '') + '.' });
-    pats.push({ strong, dir, segs: [[st, U.at(st), j, U.at(j), 0], [st, D.at(st), j, D.at(j), 0]] });
+    const ht = U.at(st) - D.at(st);
+    pats.push({ kind: 'two', name: type, strong, dir, start: st, end: j, up: [st, U.at(st), j, U.at(j)], lo: [st, D.at(st), j, D.at(j)], brk: { i: j, p: C[j] }, target: dir > 0 ? U.at(j) + ht : D.at(j) - ht });
     busy = j;
   }
 
   // Důležité úrovně (shluky pivotů za posledních 365 svíček)
-  const from = Math.max(0, n - 365), pts = [...ph, ...pl].filter(i => i >= from).map(i => ph.includes(i) ? H[i] : L[i]).sort((a, b) => a - b), lv = [];
-  for (const p of pts) { const g = lv[lv.length - 1]; if (g && Math.abs(p - g.p) / g.p < P.cl) { g.s += p; g.n++; g.p = g.s / g.n; } else lv.push({ p, s: p, n: 1 }); }
-  const levels = lv.filter(l => l.n >= 2).map(l => ({ p: l.p, n: l.n }));
+  // hi/lo = kolik dotyků bylo vrcholů / den; last = index posledního dotyku; ath = úroveň u historického maxima
+  const from = Math.max(0, n - 365), lv = [], maxH = mx(H);
+  const pts = [...ph.map(i => ({ p: H[i], hi: 1, lo: 0, i })), ...pl.map(i => ({ p: L[i], hi: 0, lo: 1, i }))].filter(x => x.i >= from).sort((a, b) => a.p - b.p);
+  for (const x of pts) {
+    const g = lv[lv.length - 1];
+    if (g && Math.abs(x.p - g.p) / g.p < P.cl) { g.s += x.p; g.n++; g.p = g.s / g.n; g.hi += x.hi; g.lo += x.lo; g.last = Math.max(g.last, x.i); }
+    else lv.push({ p: x.p, s: x.p, n: 1, hi: x.hi, lo: x.lo, last: x.i });
+  }
+  const levels = lv.filter(l => l.n >= 2).map(l => ({ p: l.p, n: l.n, hi: l.hi, lo: l.lo, lastT: c[l.last].time, ath: Math.abs(l.p - maxH) / maxH < P.cl }));
 
   // Externí události (fundament, sentiment) do svíček timeframe
   (opts.ext || []).forEach(e => {
@@ -148,8 +157,14 @@ export function analyze(c, opts) {
   });
 
   const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });
-  pats.forEach(p => p.segs = p.segs.map(([a, va, b, vb, dash]) => ({ t1: c[a].time, v1: va, t2: c[b].time, v2: vb, dash })));
   return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };
+}
+
+// Role úrovně vůči aktuální ceně: nad cenou rezistence / prolomená podpora, pod cenou podpora / prolomená rezistence
+export function levelRole(l, above) {
+  if (l.ath) return 'ATH zóna';
+  if (above) return l.lo > l.hi ? 'prolomená podpora' : 'rezistence';
+  return l.hi > l.lo ? 'prolomená rezistence' : 'podpora';
 }
 
 // Nejbližší úrovně nad a pod cenou

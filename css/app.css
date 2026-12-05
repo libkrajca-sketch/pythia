@@ -101,3 +101,18 @@ button,input,select{font:inherit;color:inherit}
 .ttab th:first-child,.ttab td:first-child,.ttab th:nth-child(2),.ttab td:nth-child(2){text-align:left}
 .ttab th{color:var(--mute);font-weight:600}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute)}.stack td:empty{display:none}}
+/* --- Barva ceny a kompaktní mobilní hlavička --- */
+.price.up{color:var(--up)}.price.dn{color:var(--dn)}.price.btc{color:var(--btc)}
+.sm{display:none}
+@media(max-width:600px){
+  .top{padding-top:28px;gap:8px 12px;align-items:center}
+  .brand{width:auto;flex:1;order:0}.brand span{display:none}
+  .tfs{order:1}.tf{min-width:44px;min-height:38px}
+  .coin{display:none}
+  .pblock{order:2}
+  .price{font-size:clamp(28px,9vw,38px)}
+  .chg{order:3;font-size:14px;align-self:flex-end;padding-bottom:4px}
+  .chips{order:4;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:6px}
+  .chip{padding:4px 10px}
+  .lbl{display:none}.sm{display:inline}
+}

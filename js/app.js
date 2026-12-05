@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT } from './config.js';
-import { analyze, sentEvents, nearLevels } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole } from './analysis.js';
 import { fetchKlines, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan } from './plan.js';
 import { createChartView } from './chart.js';
@@ -29,6 +29,7 @@ let draft = null;
 function header() {
   const p = candles[candles.length - 1].close, ch = (p / daily[daily.length - 2].close - 1) * 100;
   $('price').textContent = usd(p);
+  $('price').className = 'price' + (UI.priceColor === 'change' ? (ch >= 0 ? ' up' : ' dn') : UI.priceColor === 'orange' ? ' btc' : '');
   $('chg').innerHTML = '<span class="' + (ch >= 0 ? 'up' : 'dn') + '">' + pct(ch) + '</span> <span class="note">dnes</span>';
   const v = fg[daily[daily.length - 1].time] ?? fg[daily[daily.length - 2].time];
   $('fg').textContent = v == null ? '—' : v;
@@ -37,10 +38,14 @@ function say() {
   const i = candles.length - 1, { p, above, below } = nearLevels(A, candles[i].close), m200 = A.m200[i], m50 = A.m50[i], out = [];
   if (m200) out.push(p > m200 ? 'Cena je nad MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je býčí.' : 'Cena je pod MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je medvědí.');
   if (m50) out.push(p > m50 ? 'Nad MA50 – krátkodobě drží kupci.' : 'Pod MA50 – krátkodobě tlačí prodejci.');
-  if (above[0]) out.push('Důležitá úroveň nad cenou: ' + usd(above[0].p) + ' (' + dot(above[0].n) + '), ' + pct((above[0].p / p - 1) * 100).replace('+', '') + ' daleko.');
+  // R1/R2 a S1/S2: role, síla, poslední dotyk, vzdálenost
+  const lvl = (l, code, up) => code + ' ' + usd(l.p) + ' – ' + levelRole(l, up) + ', ' + dot(l.n) + ', naposledy ' + dstr(l.lastT) + ' (' + (up ? '+' : '−') + Math.abs((l.p / p - 1) * 100).toFixed(1).replace('.', ',') + ' %).';
+  above.slice(0, 2).forEach((l, k) => out.push(lvl(l, 'R' + (k + 1), true)));
   if (!above[0]) out.push('Cena je na novém maximu – nad ní není žádná historická úroveň, cíle počítám z ATR.');
+  below.slice(0, 2).forEach((l, k) => out.push(lvl(l, 'S' + (k + 1), false)));
   if (!below[0]) out.push('Cena je na novém minimu – pod ní není žádná historická úroveň, cíle počítám z ATR.');
-  if (below[0]) out.push('Důležitá úroveň pod cenou: ' + usd(below[0].p) + ' (' + dot(below[0].n) + '), ' + pct((p / below[0].p - 1) * 100).replace('+', '') + ' pod cenou.');
+  const st = LEVELS.roundStep, rUp = Math.ceil(p / st) * st, rDn = Math.floor(p / st) * st;
+  out.push('Psychologické úrovně: ' + usd(rUp) + ' nad cenou, ' + usd(rDn) + ' pod cenou.');
   const fm = A.ev.filter(e => e.kind === 'forming').pop();
   if (fm) out.push('Právě se tvoří: ' + lc1(fm.title.replace(' – tvoří se', '')) + '. ' + fm.txt);
   const lt = A.ev.filter(e => e.layer === 'tech' && e.imp >= 4 && e.kind !== 'forming').pop();
@@ -159,7 +164,7 @@ async function boot() {
   catch (e) { live = false; daily = demoDaily(); fg = demoFG(daily); }
   sentEv = sentEvents(daily, fg);
   $('src').className = 'chip' + (live ? ' live' : '');
-  $('src').innerHTML = '<span class="dot"></span>' + (live ? 'Živě · Binance' : 'Ukázková data');
+  $('src').innerHTML = '<span class="dot"></span>' + (live ? 'Živě<span class="lbl"> · Binance</span>' : 'Ukázková data');
   $('demoNote').textContent = live ? '' : 'Ceny jsou simulované (externí API jsou tady blokovaná). Fundamentální události jsou skutečné.';
   $('next').innerHTML = NEXT.map(s => '<li>' + esc(s) + '</li>').join('');
   const saved = store.get('pythia.tf');
