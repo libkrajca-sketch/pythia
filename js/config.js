@@ -42,6 +42,9 @@ export const UI = { priceColor: 'change' };
 // Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %
 export const TRADES = { target: 'tp1', feePct: 0.04 };
 
+// Synchronizace deníku obchodů přes soukromý GitHub repozitář (iPhone ↔ PC ↔ složka Dokumenty\pythia-data)
+export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', branch: 'main', pullEverySec: 60 };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

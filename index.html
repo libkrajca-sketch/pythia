@@ -104,7 +104,14 @@
     <h3 class="sub">Historie</h3>
     <div class="scroll"><table class="ttab stack" id="thist"></table></div>
     <div class="row2"><button class="btn" type="button" id="tcsv">Kopírovat CSV</button></div>
-    <p class="note" id="tcsv-st" style="margin:8px 0 0">Deník je uložený v tomhle zařízení – iPhone a počítač mají každý svůj.</p>
+    <p class="note" id="tcsv-st" style="margin:8px 0 0"></p>
+    <h3 class="sub">Synchronizace iPhone ↔ PC</h3>
+    <p class="note" id="sync-st" style="margin:0 0 10px">…</p>
+    <form class="row2" id="sync-form">
+      <input id="sync-token" class="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Klíč z GitHubu (github_pat_…)" aria-label="Klíč z GitHubu">
+      <button class="btn primary" type="submit">Připojit</button>
+    </form>
+    <div class="row2" id="sync-on" hidden><button class="btn" type="button" id="sync-now">Synchronizovat teď</button><button class="btn" type="button" id="sync-off">Odpojit toto zařízení</button></div>
   </div>
 </section>
 

@@ -101,6 +101,7 @@ button,input,select{font:inherit;color:inherit}
 .ttab th:first-child,.ttab td:first-child,.ttab th:nth-child(2),.ttab td:nth-child(2){text-align:left}
 .ttab th{color:var(--mute);font-weight:600}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute)}.stack td:empty{display:none}}
+.tok{flex:2;min-width:200px;min-height:44px;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .mini{min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:#1a2232;cursor:pointer;font-size:13px;font-weight:600}
 .mini[aria-pressed=false]{color:var(--mute)}
 /* --- Barva ceny a kompaktní mobilní hlavička --- */

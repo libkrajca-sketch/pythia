@@ -6,6 +6,7 @@ import { computePlan } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
 import { createJournal, pnlOf } from './trades.js';
+import { createSync } from './sync.js';
 
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
@@ -22,7 +23,8 @@ let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A =
 const show = { tech: true, fund: true, sent: true, lvl: true, pat: true, trd: true };
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
-const journal = createJournal();
+const journal = createJournal(() => sync && sync.changed());
+const sync = createSync(journal, syncStatus);
 let draft = null, wLevels = [];
 
 /* ---------- render ---------- */
@@ -123,6 +125,14 @@ function checkTrades() {
   renderTrades();
 }
 
+/* ---------- synchronizace ---------- */
+function syncStatus({ state, msg, last, connected }) {
+  const t = last ? ' · naposledy ' + last.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('sync-st').textContent = connected ? msg + t : 'Vypnuto – deník je jen v tomhle zařízení. Vlož klíč z GitHubu a obchody se budou ukládat do repozitáře pythia-data (a do složky Dokumenty\\pythia-data na PC).';
+  $('sync-st').className = 'note' + (state === 'error' ? ' dn' : state === 'ok' ? ' up' : '');
+  $('sync-form').hidden = connected; $('sync-on').hidden = !connected;
+}
+
 function countdown() {
   const now = Date.now() / 1000, d = DUR[tf];
   const next = tf === '1w' ? (() => { const n = new Date(), wd = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - wd + 7) / 1000; })() : Math.ceil(now / d) * d;
@@ -187,6 +197,8 @@ async function boot() {
   $('next').innerHTML = NEXT.map(s => '<li>' + esc(s) + '</li>').join('');
   const saved = store.get('pythia.tf');
   await setTF(DUR[saved] ? saved : '1d');
+  syncStatus({ state: 'off', msg: '', last: null, connected: sync.connected() });
+  sync.start(() => checkTrades());
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);
     view && view.update(l); header(); checkTrades();
@@ -223,6 +235,9 @@ $('tactive').onclick = e => {
   if (t && t.status === 'closed') toast({ title: 'Obchod zavřen', body: (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
   renderTrades();
 };
+$('sync-form').onsubmit = async e => { e.preventDefault(); const v = $('sync-token').value; $('sync-token').value = ''; if (v.trim()) { await sync.setToken(v); checkTrades(); } };
+$('sync-now').onclick = async () => { await sync.run(true); checkTrades(); };
+$('sync-off').onclick = () => sync.disconnect();
 $('tcsv').onclick = async () => { try { await navigator.clipboard.writeText(journal.csv()); $('tcsv-st').textContent = 'CSV zkopírováno – vlož ho do Excelu nebo Google Sheets.'; } catch (e) { $('tcsv-st').textContent = 'Kopírování se nepovedlo.'; } };
 $('cap').oninput = () => A && plan(); $('risk').onchange = () => A && plan();
 $('pf').onsubmit = e => e.preventDefault();

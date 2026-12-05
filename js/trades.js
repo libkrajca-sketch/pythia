@@ -12,9 +12,10 @@ export function pnlOf(t, exit) {
   return gross - fees;
 }
 
-export function createJournal() {
+export function createJournal(onChange) {
   let list = load();
-  const persist = () => save(list);
+  // každá změna dostane razítko updatedAt (synchronizace podle něj pozná novější verzi obchodu)
+  const persist = (changed) => { (changed || []).forEach(t => t.updatedAt = Date.now()); save(list); onChange && onChange(); };
 
   function add(p) {
     const t = {
@@ -23,17 +24,25 @@ export function createJournal() {
       target: TRADES.target, status: p.market ? 'open' : 'pending', openedAt: p.market ? Math.floor(Date.now() / 1000) : null,
       exit: null, closedAt: null, reason: null, pnl: null, r: null, note: p.note || ''
     };
-    list.unshift(t); persist(); return t;
+    list.unshift(t); persist([t]); return t;
   }
   function close(id, price, reason) {
     const t = list.find(x => x.id === id); if (!t || (t.status !== 'open' && t.status !== 'pending')) return null;
-    if (t.status === 'pending') { t.status = 'cancelled'; t.closedAt = Math.floor(Date.now() / 1000); t.reason = 'zrušeno'; persist(); return t; }
+    if (t.status === 'pending') { t.status = 'cancelled'; t.closedAt = Math.floor(Date.now() / 1000); t.reason = 'zrušeno'; persist([t]); return t; }
     t.status = 'closed'; t.exit = price; t.closedAt = Math.floor(Date.now() / 1000); t.reason = reason;
-    t.pnl = pnlOf(t, price); t.r = t.risk ? t.pnl / t.risk : null; persist(); return t;
+    t.pnl = pnlOf(t, price); t.r = t.risk ? t.pnl / t.risk : null; persist([t]); return t;
   }
   function remove(id) { list = list.filter(x => x.id !== id); persist(); }
+  // Sloučení se seznamem z jiného zařízení: obchod se stejným id vyhraje novější updatedAt
+  function merge(other) {
+    const map = new Map(list.map(t => [t.id, t]));
+    let changed = false;
+    (other || []).forEach(o => { const m = map.get(o.id); if (!m || (o.updatedAt || 0) > (m.updatedAt || 0)) { map.set(o.id, o); changed = true; } });
+    if (changed) { list = [...map.values()].sort((a, b) => b.createdAt - a.createdAt); save(list); }
+    return changed;
+  }
   // Skrýt / zobrazit obchod v grafu (v deníku zůstává)
-  function toggleHidden(id) { const t = list.find(x => x.id === id); if (t) { t.hidden = !t.hidden; persist(); } return t; }
+  function toggleHidden(id) { const t = list.find(x => x.id === id); if (t) { t.hidden = !t.hidden; persist([t]); } return t; }
 
   // Projde svíčky od otevření obchodu + aktuální cenu. Vrací seznam změn pro upozornění.
   function evaluate(candles, price) {
@@ -47,7 +56,7 @@ export function createJournal() {
       bars.push({ high: price, low: price, time: Math.floor(Date.now() / 1000) });
       for (const b of bars) {
         if (t.status === 'pending') {
-          if (b.low <= t.entry && b.high >= t.entry) { t.status = 'open'; t.openedAt = Math.max(b.time, t.createdAt); changes.push({ t, what: 'filled' }); }
+          if (b.low <= t.entry && b.high >= t.entry) { t.status = 'open'; t.openedAt = Math.max(b.time, t.createdAt); t.updatedAt = Date.now(); changes.push({ t, what: 'filled' }); }
           else continue;
         }
         const hitSL = t.L ? b.low <= t.sl : b.high >= t.sl;
@@ -73,5 +82,5 @@ export function createJournal() {
     return [head, ...rows].map(r => r.join(';')).join('\n');
   }
 
-  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, toggleHidden, evaluate, stats, csv };
+  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, toggleHidden, merge, evaluate, stats, csv };
 }

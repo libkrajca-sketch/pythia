@@ -6,6 +6,7 @@ git add -A
 git commit -m "Aktualizace %date% %time:~0,5%"
 git pull --rebase
 git push
+if exist "..\pythia-data\.git" git -C "..\pythia-data" pull --quiet
 echo.
-echo Nahrano. Web se obnovi za 1-2 minuty.
+echo Nahrano. Web se obnovi za 1-2 minuty. Denik obchodu je v Dokumenty\pythia-data.
 pause
