@@ -137,7 +137,8 @@ export function createChartView(el) {
     if (!show.lvl) return;
     const { above, below } = nearLevels(A, candles[candles.length - 1].close);
     const w = n => n >= LEVELS.strongTouches ? 3 : n >= LEVELS.midTouches ? 2 : 1;
-    const add = (l, code) => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.color, lineWidth: w(l.n), lineStyle: 2, axisLabelVisible: true, title: code }));
+    // úroveň z týdenního grafu = „·1W“, kulaté číslo = tečkovaně a „○“
+    const add = (l, code) => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.color, lineWidth: l.round ? 1 : w(l.n), lineStyle: l.round ? 1 : 2, axisLabelVisible: true, title: code + (l.src ? '·1W' : l.round ? ' ○' : '') }));
     above.slice(0, 2).forEach((l, k) => add(l, 'R' + (k + 1)));
     below.slice(0, 2).forEach((l, k) => add(l, 'S' + (k + 1)));
   }
@@ -172,7 +173,7 @@ export function createChartView(el) {
       if (!candles.length) return;
       const first = candles[0].time, snap = t => { let lo = 0, hi = candles.length - 1; if (t < first) return null; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (candles[m].time <= t) lo = m; else hi = m - 1; } return candles[lo].time; };
       tradeMarks = [];
-      list.forEach(t => {
+      list.filter(t => !t.hidden).forEach(t => {
         const ot = t.openedAt && snap(t.openedAt), ct = t.closedAt && t.status === 'closed' && snap(t.closedAt);
         if (ot) tradeMarks.push({ time: ot, position: t.L ? 'belowBar' : 'aboveBar', shape: t.L ? 'arrowUp' : 'arrowDown', color: '#f7931a', text: (t.L ? 'Long ' : 'Short ') + 'vstup' });
         if (ct) tradeMarks.push({ time: ct, position: 'aboveBar', shape: 'square', color: t.pnl >= 0 ? '#22c55e' : '#ef4444', text: (t.pnl >= 0 ? '+' : '') + Math.round(t.pnl) + ' $' });

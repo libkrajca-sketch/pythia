@@ -32,6 +32,8 @@ export function createJournal() {
     t.pnl = pnlOf(t, price); t.r = t.risk ? t.pnl / t.risk : null; persist(); return t;
   }
   function remove(id) { list = list.filter(x => x.id !== id); persist(); }
+  // Skrýt / zobrazit obchod v grafu (v deníku zůstává)
+  function toggleHidden(id) { const t = list.find(x => x.id === id); if (t) { t.hidden = !t.hidden; persist(); } return t; }
 
   // Projde svíčky od otevření obchodu + aktuální cenu. Vrací seznam změn pro upozornění.
   function evaluate(candles, price) {
@@ -71,5 +73,5 @@ export function createJournal() {
     return [head, ...rows].map(r => r.join(';')).join('\n');
   }
 
-  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, evaluate, stats, csv };
+  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, toggleHidden, evaluate, stats, csv };
 }

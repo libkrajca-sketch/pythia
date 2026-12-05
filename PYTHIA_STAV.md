@@ -32,8 +32,12 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 ## Známé problémy
 - (zatím žádné otevřené)
 
+- 5. 12. 2026 20:55: HOTOVO a nasazeno – úrovně R1/R2/S1/S2 (role, síla = tloušťka, poslední dotyk, ATH, psychologické úrovně),
+  vizuál patternů přes primitive (výplň, název, průraz, cíl jen u nejnovějšího, zeslabení starších, tečky, hlídání překryvů popisků),
+  kompaktní mobilní hlavička (grid), osa bez desetin, barva ceny podle denní změny (UI.priceColor). Ověřeno v prohlížeči desktop + mobil.
+
 ## Další kroky
-**Po jídle (5. 12. 2026), schváleno:**
+**Hotovo (viz výše) – původní zadání:**
 - A) Úrovně podle varianty B: na ose krátce R1/R2 (nad cenou), S1/S2 (pod cenou); v „Co teď graf říká“ role a příběh
   (prolomená podpora/rezistence, dno/vrchol z data, ATH, psychologická kulatá čísla, MA200). Síla úrovně = tloušťka čáry místo „2×“.
 - B) Vizuál patternů (všech 6 bodů): 1) jemně vyplněná plocha mezi hranami (~8 % bílá), 2) název přímo u patternu,
@@ -42,7 +46,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Řešit přes Lightweight Charts primitives (vlastní vykreslování).
 - C) Pak: vyhodnocení edge → Pythia skóre + shoda 4H/1D/1W → Kelly velikost pozice → funding/OI → drobnosti (detail značky, alarmy, equity křivka).
 
-- D) Barva ceny – čeká na Liborovu volbu (hlavička + čára aktuální ceny v grafu).
+- D) Barva ceny – zvoleno „change“ (zelená/červená), Libor může změnit v UI.priceColor.
 
 **Kontrola 5. 12. 2026 20:10 (živý web, desktop + mobil 375 px):** bez chyb v konzoli, živá data OK, 4H/1D/1W OK
 (odpočty svíček správně), plán, formulář obchodu, úrovně bez popisku OK. Opraveno (čeká na nahrat.bat):

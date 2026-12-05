@@ -162,6 +162,7 @@ export function analyze(c, opts) {
 
 // Role úrovně vůči aktuální ceně: nad cenou rezistence / prolomená podpora, pod cenou podpora / prolomená rezistence
 export function levelRole(l, above) {
+  if (l.round) return 'psychologická úroveň';
   if (l.ath) return 'ATH zóna';
   if (above) return l.lo > l.hi ? 'prolomená podpora' : 'rezistence';
   return l.hi > l.lo ? 'prolomená rezistence' : 'podpora';

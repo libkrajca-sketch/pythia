@@ -23,7 +23,7 @@ const show = { tech: true, fund: true, sent: true, lvl: true, pat: true, trd: tr
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal();
-let draft = null;
+let draft = null, wLevels = [];
 
 /* ---------- render ---------- */
 function header() {
@@ -39,13 +39,12 @@ function say() {
   if (m200) out.push(p > m200 ? 'Cena je nad MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je býčí.' : 'Cena je pod MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je medvědí.');
   if (m50) out.push(p > m50 ? 'Nad MA50 – krátkodobě drží kupci.' : 'Pod MA50 – krátkodobě tlačí prodejci.');
   // R1/R2 a S1/S2: role, síla, poslední dotyk, vzdálenost
-  const lvl = (l, code, up) => code + ' ' + usd(l.p) + ' – ' + levelRole(l, up) + ', ' + dot(l.n) + ', naposledy ' + dstr(l.lastT) + ' (' + (up ? '+' : '−') + Math.abs((l.p / p - 1) * 100).toFixed(1).replace('.', ',') + ' %).';
+  const lvl = (l, code, up) => code + ' ' + usd(l.p) + ' – ' + levelRole(l, up) + (l.src ? ' z týdenního grafu' : '') + (l.round ? '' : ', ' + dot(l.n) + ', naposledy ' + dstr(l.lastT)) +
+    ' (' + (up ? '+' : '−') + Math.abs((l.p / p - 1) * 100).toFixed(1).replace('.', ',') + ' %).';
   above.slice(0, 2).forEach((l, k) => out.push(lvl(l, 'R' + (k + 1), true)));
-  if (!above[0]) out.push('Cena je na novém maximu – nad ní není žádná historická úroveň, cíle počítám z ATR.');
+  if (above[0]?.round || above[0]?.src) out.push('Nad cenou není úroveň z ' + LBL[tf] + ' dat – doplněno z týdenního grafu / kulatých čísel.');
   below.slice(0, 2).forEach((l, k) => out.push(lvl(l, 'S' + (k + 1), false)));
-  if (!below[0]) out.push('Cena je na novém minimu – pod ní není žádná historická úroveň, cíle počítám z ATR.');
-  const st = LEVELS.roundStep, rUp = Math.ceil(p / st) * st, rDn = Math.floor(p / st) * st;
-  out.push('Psychologické úrovně: ' + usd(rUp) + ' nad cenou, ' + usd(rDn) + ' pod cenou.');
+  if (below[0]?.round || below[0]?.src) out.push('Cena je pod rozsahem ' + LBL[tf] + ' dat (nové minimum) – úrovně pod ní jsou z týdenního grafu / kulatých čísel.');
   const fm = A.ev.filter(e => e.kind === 'forming').pop();
   if (fm) out.push('Právě se tvoří: ' + lc1(fm.title.replace(' – tvoří se', '')) + '. ' + fm.txt);
   const lt = A.ev.filter(e => e.layer === 'tech' && e.imp >= 4 && e.kind !== 'forming').pop();
@@ -102,12 +101,14 @@ function renderTrades() {
     return '<div class="tcard"><div class="top2"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · čeká na vstup' : ' · otevřený') + '</span>' +
       (live == null ? '' : '<span class="' + (live >= 0 ? 'up' : 'dn') + '">' + (live >= 0 ? '+' : '') + usd(live) + '</span>') + '</div>' +
       '<div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + ' · cíl ' + usd(t.target === 'tp2' ? t.tp2 : t.tp1) + ' · ' + t.qty.toFixed(4).replace('.', ',') + ' BTC' + (t.note ? ' · ' + esc(t.note) : '') + '</div>' +
-      '<div class="row2"><button class="btn" type="button" data-close="' + t.id + '">' + (t.status === 'pending' ? 'Zrušit příkaz' : 'Zavřít za ' + usd(p)) + '</button></div></div>';
+      '<div class="row2"><button class="btn" type="button" data-close="' + t.id + '">' + (t.status === 'pending' ? 'Zrušit příkaz' : 'Zavřít za ' + usd(p)) + '</button>' +
+      '<button class="btn" type="button" data-hide="' + t.id + '">' + (t.hidden ? 'Zobrazit v grafu' : 'Skrýt v grafu') + '</button></div></div>';
   }).join('') : '<p class="note">Žádný otevřený obchod. Realizuj ho z plánu obchodu.</p>';
-  const L = ['Datum', 'Obchod', 'Vstup', 'Výstup', 'Důvod', 'P&L', 'R'];
+  const L = ['Datum', 'Obchod', 'Vstup', 'Výstup', 'Důvod', 'P&L', 'R', 'Graf'];
   $('thist').innerHTML = hist.length ? '<thead><tr>' + L.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + hist.map(t => {
     const c = [dstr(t.closedAt || t.createdAt), (t.L ? 'Long' : 'Short') + ' ' + LBL[t.tf], usd(t.entry), t.exit == null ? '—' : usd(t.exit), t.reason || '',
-      t.pnl == null ? '—' : '<span class="' + (t.pnl >= 0 ? 'up' : 'dn') + '">' + (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '</span>', t.r == null ? '—' : t.r.toFixed(2).replace('.', ',')];
+      t.pnl == null ? '—' : '<span class="' + (t.pnl >= 0 ? 'up' : 'dn') + '">' + (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '</span>', t.r == null ? '—' : t.r.toFixed(2).replace('.', ','),
+      '<button class="mini" type="button" data-hide="' + t.id + '" aria-pressed="' + !t.hidden + '">' + (t.hidden ? 'Zobrazit' : 'Skrýt') + '</button>'];
     return '<tr>' + c.map((v, i) => '<td data-l="' + L[i] + '">' + v + '</td>').join('') + '</tr>';
   }).join('') + '</tbody>' : '<tbody><tr><td class="note">Zatím žádný uzavřený obchod.</td></tr></tbody>';
   view && view.setTrades(journal.all());
@@ -130,10 +131,26 @@ function countdown() {
 }
 function renderAll() {
   A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv] });
+  enrichLevels();
   header(); say(); events(); plan();
   view && view.render(candles, A, tf, show);
   checkTrades();
   alerts.check(A, candles[candles.length - 1].close, tf); alertsUI();
+}
+
+/* ---------- doplnění úrovní ---------- */
+// Když na 4H/1D chybí úrovně (cena mimo rozsah načtených dat), doplní se z týdenního grafu (1W má data od 2017)
+// a pak psychologickými kulatými čísly, aby byly vždy aspoň 2 úrovně nad i pod cenou.
+async function loadWeeklyLevels() {
+  if (wLevels.length) return;
+  try { const w = await getTF('1w'); wLevels = analyze(w, { par: PAR['1w'], dur: DUR['1w'], ext: [] }).levels.map(l => ({ ...l, src: '1W' })); } catch (e) {}
+}
+function enrichLevels() {
+  const p = price(), lo = Math.min(...candles.map(c => c.low)), hi = Math.max(...candles.map(c => c.high));
+  if (tf !== '1w') A.levels.push(...wLevels.filter(l => l.p < lo * 0.99 || l.p > hi * 1.01));
+  const st = LEVELS.roundStep, { above, below } = nearLevels(A, p), add = r => A.levels.push({ p: r, n: 0, hi: 0, lo: 0, round: true });
+  for (let r = Math.floor(p / st) * st, k = below.length; k < 2; r -= st) if (r < p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
+  for (let r = Math.ceil(p / st) * st, k = above.length; k < 2; r += st) if (r > p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
 }
 
 /* ---------- data ---------- */
@@ -148,6 +165,7 @@ async function setTF(t) {
   document.querySelectorAll('.tf').forEach(b => b.setAttribute('aria-pressed', b.dataset.tf === t));
   $('tfl').textContent = LBL[t];
   candles = await getTF(t);
+  if (t !== '1w') await loadWeeklyLevels();
   renderAll(); countdown(); store.set('pythia.tf', t);
   if (live) {
     stopStream && stopStream();
@@ -197,6 +215,8 @@ $('tform').onsubmit = e => {
 const resize = () => { if (!draft) return; const e = $('tf-market').checked ? price() : +$('tf-entry').value, sl = +$('tf-sl').value; if (e > 0 && sl > 0 && e !== sl) $('tf-qty').value = (draft.risk / Math.abs(e - sl)).toFixed(5); };
 $('tf-market').onchange = resize; $('tf-entry').oninput = resize; $('tf-sl').oninput = resize;
 $('tf-cancel').onclick = () => { $('tform').hidden = true; draft = null; };
+// Skrýt / zobrazit obchod v grafu (karta otevřeného obchodu i řádek historie)
+document.addEventListener('click', e => { const h = e.target.closest('[data-hide]'); if (!h) return; journal.toggleHidden(h.dataset.hide); renderTrades(); });
 $('tactive').onclick = e => {
   const b = e.target.closest('[data-close]'); if (!b) return;
   const t = journal.close(b.dataset.close, price(), 'ručně');
