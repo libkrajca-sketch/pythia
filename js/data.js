@@ -31,14 +31,14 @@ export async function fetchKlinesAll(tf, max) {
 // Deriváty z Binance Futures: historie fundingu (stránkovaně), open interest a poměr long/short účtů (Binance dává jen 30 dní), aktuální funding
 const FAPI = 'https://fapi.binance.com';
 export async function fetchDeriv(days) {
-  let fund = [], end = null;
-  for (let k = 0; k < Math.ceil(days * 3 / 1000) + 1; k++) {
-    const a = await getJSON(`${FAPI}/fapi/v1/fundingRate?symbol=${APP.symbol}&limit=1000` + (end ? `&endTime=${end}` : ''), 8000);
+  // stránkování dopředu přes startTime (s endTime Binance vrací jen 500 záznamů)
+  const fund = []; let start = Date.now() - days * 86400000;
+  for (let k = 0; k < Math.ceil(days * 3 / 1000) + 2; k++) {
+    const a = await getJSON(`${FAPI}/fapi/v1/fundingRate?symbol=${APP.symbol}&limit=1000&startTime=${start}`, 8000);
     if (!a.length) break;
-    const chunk = a.map(x => ({ t: Math.floor(x.fundingTime / 1000), r: +x.fundingRate }));
-    fund = chunk.concat(fund.filter(x => x.t > chunk[chunk.length - 1].t));
-    if (a.length < 1000 || fund.length >= days * 3) break;
-    end = a[0].fundingTime - 1;
+    for (const x of a) fund.push({ t: Math.floor(x.fundingTime / 1000), r: +x.fundingRate });
+    if (a.length < 1000) break;
+    start = a[a.length - 1].fundingTime + 1;
   }
   const [oi, ls, prem] = await Promise.allSettled([
     getJSON(`${FAPI}/futures/data/openInterestHist?symbol=${APP.symbol}&period=1d&limit=30`, 6000),

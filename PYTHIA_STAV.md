@@ -59,7 +59,8 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Nová vrstva „Deriváty“ (fialová): extrémní kladný/záporný funding, skok/propad OI, přeplněné longy/shorty (L/S).
   Prahy v config DERIV. Karta „Deriváty“: funding teď (8 h + ročně), Ø 7 dní, OI 7/30 dní, výklad cena×OI, L/S.
   Události jdou i do edge (vyhodnotí se po nasbírání dat). analysis.js změněn → n8n přegenerováno. SW pythia-v12.
-- Ověřit po nahrání: CORS fapi.binance.com na iPhonu/desktopu, konzole bez chyb.
+- Ověřeno živě 21:45: CORS z fapi funguje, karta Deriváty OK (funding 0,0057 %, OI 7 dní −10 %, L/S 3,33 přeplněné longy).
+  Oprava: Binance s endTime vrací jen 500 záznamů → stránkování fundingu přes startTime (historie ~4 roky). SW pythia-v13.
 
 ## Další kroky
 **Na řadě:** ověřit deriváty živě → drobnosti (detail značky, alarmy, equity křivka).
