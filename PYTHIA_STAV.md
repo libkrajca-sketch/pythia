@@ -61,6 +61,8 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Události jdou i do edge (vyhodnotí se po nasbírání dat). analysis.js změněn → n8n přegenerováno. SW pythia-v12.
 - Ověřeno živě 21:45: CORS z fapi funguje, karta Deriváty OK (funding 0,0057 %, OI 7 dní −10 %, L/S 3,33 přeplněné longy).
   Oprava: Binance s endTime vrací jen 500 záznamů → stránkování fundingu přes startTime (historie ~4 roky). SW pythia-v13.
+- 21:50: prahy fundingu sníženy (0,05 % → 0,02 %, −0,02 % → −0,005 % / 8 h, denní průměr) – za 4 roky ~15 resp. ~17 epizod
+  místo 5 a 1, aby edge měl vzorek. SW pythia-v14.
 
 ## Další kroky
 **Na řadě:** ověřit deriváty živě → drobnosti (detail značky, alarmy, equity křivka).

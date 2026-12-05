@@ -67,7 +67,7 @@ export const KELLY = { fraction: 0.25, maxPct: 3, minTrades: 10, shrinkN: 20 };
 
 // Deriváty (Binance Futures): funding za 8 h jako zlomek (0.0005 = 0,05 %), skok OI za den, extrémy poměru long/short účtů,
 // fundDays = kolik dní historie fundingu stáhnout (pro graf a edge)
-export const DERIV = { fundHigh: 0.0005, fundLow: -0.0002, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
+export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
 
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
