@@ -36,7 +36,14 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   vizuál patternů přes primitive (výplň, název, průraz, cíl jen u nejnovějšího, zeslabení starších, tečky, hlídání překryvů popisků),
   kompaktní mobilní hlavička (grid), osa bez desetin, barva ceny podle denní změny (UI.priceColor). Ověřeno v prohlížeči desktop + mobil.
 
+- 5. 12. 2026 21:20: úrovně pod/nad cenou doplněné z 1W (S1·1W) a kulatých čísel (○, LEVELS.roundStep);
+  skrývání obchodů v grafu (u otevřených i v historii); SYNCHRONIZACE deníku přes soukromý repo libkrajca-sketch/pythia-data
+  (obchody.json, js/sync.js, klíč = fine-grained token jen pro pythia-data, Contents R/W, uložený jen v zařízení).
+  Na PC: obchody.bat → Dokumenty\pythia-data, nahrat.bat stahuje i deník. Ověřeno PC ↔ iPhone.
+
 ## Další kroky
+**Na řadě:** vyhodnocení edge → Pythia skóre + shoda 4H/1D/1W → Kelly → funding/OI.
+
 **Hotovo (viz výše) – původní zadání:**
 - A) Úrovně podle varianty B: na ose krátce R1/R2 (nad cenou), S1/S2 (pod cenou); v „Co teď graf říká“ role a příběh
   (prolomená podpora/rezistence, dno/vrchol z data, ATH, psychologická kulatá čísla, MA200). Síla úrovně = tloušťka čáry místo „2×“.
@@ -55,6 +62,5 @@ graf na mobilu nebral stránce svislé posouvání, na mobilu méně svíček (C
 **Odloženo:**
 1. Napojit n8n + Telegram bota
 2. Doladit výběr preferované varianty Long/Short
-3. Synchronizace deníku obchodů mezi iPhonem a PC (např. přes n8n / Google Sheets)
-4. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
-5. Vyhodnocení edge podle typu značky
+3. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
+4. Vyhodnocení edge podle typu značky

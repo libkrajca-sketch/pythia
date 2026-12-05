@@ -15,6 +15,7 @@ js/chart.js             graf (Lightweight Charts 4.2.0)
 js/plan.js              plán Long/Short
 js/alerts.js            upozornění v appce
 js/trades.js            deník obchodů (localStorage)
+js/sync.js              synchronizace deníku přes soukromý repo pythia-data (obchody.json)
 js/app.js               propojení UI
 sw.js, manifest.webmanifest, icons/   instalace na plochu
 n8n/pythia-alerts.json  workflow: každých 15 min → analýza → Telegram
@@ -28,6 +29,8 @@ Běží na https://libkrajca-sketch.github.io/pythia/ (GitHub Pages, repo `libkr
 - Lokální složka: `C:\Users\libkr\Documents\pythia` (propojená s GitHubem přes `propojit.bat`, jednorázově).
 - Každá změna: spustit `nahrat.bat` → git add + commit + push → web se obnoví za 1–2 minuty.
 - iPhone: Safari → **Sdílet → Přidat na plochu.**
+- Deník obchodů: v appce Obchody → Synchronizace → vložit klíč (fine-grained token jen pro `pythia-data`, Contents: Read and write).
+  Na PC `obchody.bat` → složka `Dokumenty\pythia-data\obchody.json`.
 
 ## Upozornění na Telegram (n8n)
 
