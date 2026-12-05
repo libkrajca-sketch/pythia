@@ -33,6 +33,16 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - (zatím žádné otevřené)
 
 ## Další kroky
+**Po jídle (5. 12. 2026), schváleno:**
+- A) Úrovně podle varianty B: na ose krátce R1/R2 (nad cenou), S1/S2 (pod cenou); v „Co teď graf říká“ role a příběh
+  (prolomená podpora/rezistence, dno/vrchol z data, ATH, psychologická kulatá čísla, MA200). Síla úrovně = tloušťka čáry místo „2×“.
+- B) Vizuál patternů (všech 6 bodů): 1) jemně vyplněná plocha mezi hranami (~8 % bílá), 2) název přímo u patternu,
+  3) bod průrazu (kolečko + šipka), 4) cíl podle výšky formace (čárkovaná čára + „Cíl ~X“),
+  5) tvořící se = plné obrysy protažené k vrcholu, starší hotové = zeslabené ~40 %, 6) tenčí čáry 1,5 px + tečky na vrcholech dvojitého vrcholu/dna.
+  Řešit přes Lightweight Charts primitives (vlastní vykreslování).
+- C) Pak: vyhodnocení edge → Pythia skóre + shoda 4H/1D/1W → Kelly velikost pozice → funding/OI → drobnosti (detail značky, alarmy, equity křivka).
+
+**Odloženo:**
 1. Napojit n8n + Telegram bota
 2. Doladit výběr preferované varianty Long/Short
 3. Synchronizace deníku obchodů mezi iPhonem a PC (např. přes n8n / Google Sheets)
