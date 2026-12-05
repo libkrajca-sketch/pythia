@@ -15,17 +15,17 @@ export const PAR = {
 };
 
 // Plán obchodu (doladíme)
-// maxLevelAtr = úroveň dál než tolik ATR od ceny se pro plán ignoruje (nereálný vstup/cíl)
+// maxLevelAtr / maxLevelPct = úroveň dál než tolik ATR nebo procent od ceny se pro plán ignoruje (nereálný vstup/cíl)
 // fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
-export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 6, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
 
 // Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
-// recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp
+// recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp (6 = starší bez popisků)
 // hidePivots = skrýt pomocné body dvojitého vrcholu/dna (V1, V2, D1, D2)
-export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 5, hidePivots: true, fundAlwaysLabel: true };
+export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 6, hidePivots: true, fundAlwaysLabel: true };
 
-// Patterny v grafu: barva linií; tvořící se pattern je čárkovaný
-export const PATTERNS = { color: '#e8ecf3', width: 2 };
+// Patterny v grafu: barva linií; tvořící se pattern je čárkovaný; recentBars = kreslit jen patterny končící v posledních N svíčkách
+export const PATTERNS = { color: '#e8ecf3', width: 2, recentBars: 150 };
 
 // Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %
 export const TRADES = { target: 'tp1', feePct: 0.04 };

@@ -4,7 +4,7 @@ import { nearLevels } from './analysis.js';
 
 export function computePlan(A, candles, cap, riskPct) {
   const i = candles.length - 1, nl = nearLevels(A, candles[i].close), p = nl.p;
-  const atr = A.atr[i - 1] || p * 0.03, risk = riskPct / 100, far = PLAN.maxLevelAtr * atr;
+  const atr = A.atr[i - 1] || p * 0.03, risk = riskPct / 100, far = Math.min(PLAN.maxLevelAtr * atr, PLAN.maxLevelPct * p);
   const above = nl.above.filter(l => l.p - p <= far), below = nl.below.filter(l => p - l.p <= far);
   const bull = A.m200[i] ? p > A.m200[i] : A.m50[i] ? p > A.m50[i] : true;
   const [f1, f2] = PLAN.fallbackAtr;

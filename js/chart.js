@@ -42,7 +42,8 @@ export function createChartView(el) {
   function patterns() {
     patSeries.forEach(s => chart.removeSeries(s)); patSeries = [];
     if (!show.pat) return;
-    A.pats.filter(p => p.strong).forEach(p => {
+    const since = candles[candles.length - 1].time - DUR[tf] * PATTERNS.recentBars;
+    A.pats.filter(p => p.strong && p.segs.some(g => g.t2 >= since)).forEach(p => {
       p.segs.forEach(g => {
         if (g.t2 <= g.t1) return;
         const s = chart.addLineSeries({ color: PATTERNS.color, lineWidth: PATTERNS.width, lineStyle: g.dash || p.forming ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
