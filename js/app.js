@@ -179,7 +179,7 @@ function renderDeriv() {
   if (!DV) { $('dv').innerHTML = '<li class="note">' + (live ? 'Data z Binance Futures se nepodařilo načíst.' : 'V náhledu nedostupné – běží jen na živém webu.') + '</li>'; return; }
   const out = [], f8 = r => (r * 100).toFixed(4).replace('.', ',') + ' %', ann = r => (r * 3 * 365 * 100).toFixed(1).replace('.', ',') + ' % ročně';
   if (DV.now) {
-    const r = DV.now.rate, st = r >= DERIV.fundHigh ? ' – přeplněné longy' : r <= DERIV.fundLow ? ' – přeplněné shorty' : ' – neutrální';
+    const r = DV.now.rate, st = r >= DERIV.fundHigh ? ' – vysoký (historicky spíš pokračování růstu)' : r <= DERIV.fundLow ? ' – záporný (přeplněné shorty, historicky ↑)' : ' – neutrální';
     out.push(['Funding teď (8 h)', f8(r) + ' (' + ann(r) + ')' + st]);
   }
   const last21 = DV.fund.slice(-21);

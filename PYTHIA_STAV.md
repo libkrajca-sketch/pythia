@@ -63,6 +63,8 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Oprava: Binance s endTime vrací jen 500 záznamů → stránkování fundingu přes startTime (historie ~4 roky). SW pythia-v13.
 - 21:50: prahy fundingu sníženy (0,05 % → 0,02 %, −0,02 % → −0,005 % / 8 h, denní průměr) – za 4 roky ~15 resp. ~17 epizod
   místo 5 a 1, aby edge měl vzorek. SW pythia-v14.
+- 21:55: edge fundingu (7 dní): záporný 17× 71 % +2,4 % (kontra ↑ funguje); vysoký 15× – cena rostla v 73 %, Ø +3,5 %
+  → přeznačeno na „Vysoký funding ↑“ (pokračování trendu). Obě značky v SCORE.signals s vahou 0,5 (malý vzorek). SW pythia-v15.
 
 ## Další kroky
 **Na řadě:** ověřit deriváty živě → drobnosti (detail značky, alarmy, equity křivka).

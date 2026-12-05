@@ -34,3 +34,8 @@ Málo dat (< 15), jen orientačně: Death cross 10× / 67 % / +3,50 %, Golden cr
 - **Průraz 60 svíček ↓** a **Dvojité dno ↑** mají na 1D záporný edge – cena se po nich spíš vracela. Nebrat je jako vstupní signál, spíš jako varování.
 - **Průlom 60 svíček ↑** má na 1D mírně kladný edge s nejvíce daty (52×).
 - 4H signály jsou kolem nuly – samostatně bez edge, použít jen jako potvrzení 1D.
+
+## Funding (Binance Futures, 1D, 10/2022–12/2026, prahy 0,02 % / −0,005 % na 8 h)
+- Záporný funding ↑: 17×, úspěšnost 7 sv. 71 %, Ø 7 sv. +2,38 %, Ø 30 sv. +3,56 % → kontra signál funguje.
+- Vysoký funding: 15×, jako signál ↓ jen 27 % (cena rostla, Ø +3,5 % za 7 sv.) → přeznačeno na „Vysoký funding ↑“.
+- Přeplněné longy (L/S): 3× (Binance dává jen 30 dní) – zatím nehodnotit.

@@ -56,7 +56,7 @@ export const SCORE = {
   tfWeight: { '4h': 0.25, '1d': 0.45, '1w': 0.30 },
   mix: { trend: 0.6, signals: 0.3, fg: 0.1 },
   recentBars: { '4h': 12, '1d': 7, '1w': 3 },
-  signals: { 'Dvojitý vrchol ↓': -3, 'Průlom 60 svíček ↑': 1, 'Průraz 60 svíček ↓': 1, 'Dvojité dno ↑': -1 },
+  signals: { 'Dvojitý vrchol ↓': -3, 'Průlom 60 svíček ↑': 1, 'Průraz 60 svíček ↓': 1, 'Dvojité dno ↑': -1, 'Vysoký funding ↑': 0.5, 'Záporný funding ↑': 0.5 },
   long: 60, short: 40, fgLow: 20, fgHigh: 80
 };
 

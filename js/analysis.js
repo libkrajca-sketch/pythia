@@ -161,7 +161,7 @@ export function analyze(c, opts) {
 }
 
 // Události z derivátů (vrstva 'der'). d = { fund: [{t, r}], oi: [{t, v}], ls: [{t, r}] }, D = DERIV z configu.
-// Funding se zprůměruje po dnech (UTC). Kladný extrém = přeplněné longy (medvědí, kontra), záporný = přeplněné shorty (býčí).
+// Funding se zprůměruje po dnech (UTC). Edge 2022–2026: vysoký funding = pokračování býčího trendu (↑), záporný = kontra short squeeze (↑).
 export function derivEvents(d, D) {
   const ev = [], day = t => Math.floor(t / 86400) * 86400, pctf = r => (r * 100).toFixed(3).replace('.', ',') + ' %';
   const byDay = new Map();
@@ -170,8 +170,8 @@ export function derivEvents(d, D) {
   [...byDay.entries()].sort((a, b) => a[0] - b[0]).forEach(([t, g]) => {
     const a = g.s / g.n, now = a >= D.fundHigh ? 1 : a <= D.fundLow ? -1 : 0;
     if (now && now !== st) ev.push(now > 0
-      ? { t, layer: 'der', group: 'Extrémní funding +', dir: -1, imp: 3, short: 'Funding +', title: 'Extrémní kladný funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Longy platí shortům – trh je přeplněný longy, roste riziko výplachu dolů.' }
-      : { t, layer: 'der', group: 'Záporný funding', dir: 1, imp: 3, short: 'Funding −', title: 'Záporný funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Shorty platí longům – přeplněné shorty, roste riziko short squeeze.' });
+      ? { t, layer: 'der', group: 'Vysoký funding ↑', dir: 1, imp: 3, short: 'Funding +', title: 'Vysoký funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Longy platí shortům – silná poptávka po páce. Historicky u BTC spíš pokračování růstu, ale roste riziko prudkého výplachu.' }
+      : { t, layer: 'der', group: 'Záporný funding ↑', dir: 1, imp: 3, short: 'Funding −', title: 'Záporný funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Shorty platí longům – přeplněné shorty, roste riziko short squeeze.' });
     st = now;
   });
   const oi = (d.oi || []).slice().sort((a, b) => a.t - b.t);
