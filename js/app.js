@@ -15,6 +15,7 @@ const dstr = t => { const d = new Date(t * 1000); return d.getUTCDate() + '. ' +
 const tstr = t => tf === '4h' ? new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : dstr(t);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dot = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
+const lc1 = s => s.charAt(0).toLowerCase() + s.slice(1); // malé jen první písmeno (MA50 zůstane MA50)
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A = null, cache = {}, stopStream = null, plans = [];
@@ -41,9 +42,9 @@ function say() {
   if (!below[0]) out.push('Cena je na novém minimu – pod ní není žádná historická úroveň, cíle počítám z ATR.');
   if (below[0]) out.push('Důležitá úroveň pod cenou: ' + usd(below[0].p) + ' (' + dot(below[0].n) + '), ' + pct((p / below[0].p - 1) * 100).replace('+', '') + ' pod cenou.');
   const fm = A.ev.filter(e => e.kind === 'forming').pop();
-  if (fm) out.push('Právě se tvoří: ' + fm.title.replace(' – tvoří se', '').toLowerCase() + '. ' + fm.txt);
+  if (fm) out.push('Právě se tvoří: ' + lc1(fm.title.replace(' – tvoří se', '')) + '. ' + fm.txt);
   const lt = A.ev.filter(e => e.layer === 'tech' && e.imp >= 4 && e.kind !== 'forming').pop();
-  if (lt) out.push('Poslední technický signál: ' + lt.title.toLowerCase() + ' (' + tstr(lt.t) + ').');
+  if (lt) out.push('Poslední technický signál: ' + lc1(lt.title) + ' (' + tstr(lt.t) + ').');
   const lf = A.ev.filter(e => e.layer === 'fund').pop();
   if (lf) out.push('Poslední fundament: ' + lf.title + ' (' + dstr(lf.ot) + ').');
   $('say').innerHTML = out.map(s => '<li>' + esc(s) + '</li>').join('');

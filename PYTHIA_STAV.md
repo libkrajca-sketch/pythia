@@ -42,6 +42,12 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Řešit přes Lightweight Charts primitives (vlastní vykreslování).
 - C) Pak: vyhodnocení edge → Pythia skóre + shoda 4H/1D/1W → Kelly velikost pozice → funding/OI → drobnosti (detail značky, alarmy, equity křivka).
 
+- D) Barva ceny – čeká na Liborovu volbu (hlavička + čára aktuální ceny v grafu).
+
+**Kontrola 5. 12. 2026 20:10 (živý web, desktop + mobil 375 px):** bez chyb v konzoli, živá data OK, 4H/1D/1W OK
+(odpočty svíček správně), plán, formulář obchodu, úrovně bez popisku OK. Opraveno (čeká na nahrat.bat):
+graf na mobilu nebral stránce svislé posouvání, na mobilu méně svíček (CHART.mobileViewFactor), „ma50“ místo „MA50“ v komentáři.
+
 **Odloženo:**
 1. Napojit n8n + Telegram bota
 2. Doladit výběr preferované varianty Long/Short

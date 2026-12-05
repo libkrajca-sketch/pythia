@@ -24,6 +24,9 @@ export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5]
 // hidePivots = skrýt pomocné body dvojitého vrcholu/dna (V1, V2, D1, D2)
 export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 6, hidePivots: true, fundAlwaysLabel: true };
 
+// Graf: na úzké obrazovce (< 600 px) ukázat jen tento podíl svíček z PAR.view
+export const CHART = { mobileViewFactor: 0.4 };
+
 // Patterny v grafu: barva linií; tvořící se pattern je čárkovaný; recentBars = kreslit jen patterny končící v posledních N svíčkách
 export const PATTERNS = { color: '#e8ecf3', width: 2, recentBars: 150 };
 

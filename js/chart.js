@@ -1,5 +1,5 @@
 // Pythia – graf (TradingView Lightweight Charts v4)
-import { COL, DUR, PAR, MARKERS, PATTERNS } from './config.js';
+import { COL, DUR, PAR, MARKERS, PATTERNS, CHART } from './config.js';
 import { nearLevels } from './analysis.js';
 
 export function createChartView(el) {
@@ -8,7 +8,8 @@ export function createChartView(el) {
     autoSize: true,
     layout: { background: { type: 'solid', color: '#0d1220' }, textColor: '#8d97aa', fontFamily: 'Manrope, sans-serif' },
     grid: { vertLines: { color: '#161e2d' }, horzLines: { color: '#161e2d' } },
-    rightPriceScale: { borderColor: '#232c3d' }, timeScale: { borderColor: '#232c3d' }, crosshair: { mode: 0 }
+    rightPriceScale: { borderColor: '#232c3d' }, timeScale: { borderColor: '#232c3d' }, crosshair: { mode: 0 },
+    handleScroll: { vertTouchDrag: false } // na mobilu svislý tah prstem posouvá stránku, ne graf
   });
   const cs = chart.addCandlestickSeries({ upColor: '#22c55e', downColor: '#ef4444', borderVisible: false, wickUpColor: '#22c55e', wickDownColor: '#ef4444' });
   const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false, priceLineVisible: false });
@@ -62,7 +63,7 @@ export function createChartView(el) {
       s200.setData(c.map((x, i) => A.m200[i] == null ? null : { time: x.time, value: A.m200[i] }).filter(Boolean));
       planLines.forEach(l => cs.removePriceLine(l)); planLines = [];
       markers(); levels(); patterns();
-      const d = DUR[tf]; chart.timeScale().setVisibleRange({ from: c[c.length - 1].time - d * PAR[tf].view, to: c[c.length - 1].time + d * 5 });
+      const d = DUR[tf], narrow = el.clientWidth < 600 ? CHART.mobileViewFactor : 1; chart.timeScale().setVisibleRange({ from: c[c.length - 1].time - d * Math.round(PAR[tf].view * narrow), to: c[c.length - 1].time + d * 5 });
     },
     update(bar) { cs.update(ohlc(bar)); },
     refresh(layer) { if (!A) return; if (layer === 'lvl') levels(); else if (layer === 'pat') patterns(); else markers(); },
