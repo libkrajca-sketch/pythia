@@ -48,6 +48,18 @@ export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obc
 // Vyhodnocení edge: horizonty (svíčky), hlavní horizont pro řazení, min. počet výskytů pro důvěryhodnost, kolik svíček stáhnout
 export const EDGE = { hz: [1, 3, 7, 30], mainH: 7, minN: 15, bars: { '4h': 5000, '1d': 3500, '1w': 1000 } };
 
+// Pythia skóre (0–100): mix trendu na 4H/1D/1W, čerstvých signálů vážených podle edge (EDGE_VYSLEDKY.md) a Fear & Greed.
+// tfWeight = váha timeframu v trendu, mix = poměr složek, recentBars = jak čerstvý signál se počítá,
+// signals = body za skupinu signálu na 1D (4H poloviční, 1W se nepočítá); kladné = býčí, záporné = medvědí.
+// Záporný edge = cena se po signálu spíš vracela → signál se počítá opačně (jako varování).
+export const SCORE = {
+  tfWeight: { '4h': 0.25, '1d': 0.45, '1w': 0.30 },
+  mix: { trend: 0.6, signals: 0.3, fg: 0.1 },
+  recentBars: { '4h': 12, '1d': 7, '1w': 3 },
+  signals: { 'Dvojitý vrchol ↓': -3, 'Průlom 60 svíček ↑': 1, 'Průraz 60 svíček ↓': 1, 'Dvojité dno ↑': -1 },
+  long: 60, short: 40, fgLow: 20, fgHigh: 80
+};
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

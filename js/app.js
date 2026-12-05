@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan } from './plan.js';
 import { createChartView } from './chart.js';
@@ -25,7 +25,7 @@ const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [];
+let draft = null, wLevels = [], PS = null;
 
 /* ---------- render ---------- */
 function header() {
@@ -61,7 +61,7 @@ function events() {
 }
 function plan() {
   const cap = +$('cap').value || 0, r = +$('risk').value;
-  plans = computePlan(A, candles, cap, r).plans;
+  plans = computePlan(A, candles, cap, r, PS ? PS.bias : null).plans;
   $('tfp').textContent = LBL[tf];
   $('plans').innerHTML = plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
     [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')]]
@@ -125,6 +125,28 @@ function checkTrades() {
   renderTrades();
 }
 
+/* ---------- Pythia skóre ---------- */
+function computeScore() {
+  const data = {};
+  for (const k of ['4h', '1d', '1w']) {
+    const c = k === tf ? candles : cache[k]; if (!c || !c.length) continue;
+    data[k] = { c, A: k === tf ? A : analyze(c, { par: PAR[k], dur: DUR[k], ext: [] }) };
+  }
+  PS = pythiaScore(data, fg[daily[daily.length - 1].time] ?? fg[daily[daily.length - 2].time], SCORE);
+  renderScore();
+}
+function renderScore() {
+  if (!PS) return;
+  const cls = PS.bias > 0 ? 'up' : PS.bias < 0 ? 'dn' : '';
+  $('pchip').innerHTML = '<span class="lbl">Pythia </span><span class="sm">P </span><b class="' + cls + '">' + PS.score + ' · ' + PS.label + '</b>';
+  $('ps-num').textContent = PS.score; $('ps-num').className = 'psnum ' + cls;
+  $('ps-label').textContent = PS.label + (PS.agree ? ' · všechny timeframy souhlasí' : '');
+  $('ps-bar').style.left = 'calc(' + PS.score + '% - 1px)';
+  $('ps-tf').innerHTML = ['4h', '1d', '1w'].map(k => { const x = PS.tf[k]; const d = x ? x.dir : null;
+    return '<span class="light ' + (d > 0 ? 'up' : d < 0 ? 'dn' : '') + '">' + LBL[k] + ' ' + (d == null ? '…' : d > 0 ? '▲' : d < 0 ? '▼' : '■') + '</span>'; }).join('');
+  $('ps-parts').innerHTML = PS.parts.map(p => '<li><span>' + esc(p.text) + '</span><b class="' + (p.pts >= 0 ? 'up' : 'dn') + '">' + (p.pts >= 0 ? '+' : '') + (Math.round(p.pts * 10) / 10).toString().replace('.', ',') + '</b></li>').join('');
+}
+
 /* ---------- vyhodnocení edge ---------- */
 const edgeCache = {};
 async function runEdge() {
@@ -175,6 +197,7 @@ function countdown() {
 function renderAll() {
   A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv] });
   enrichLevels();
+  computeScore();
   header(); say(); events(); plan();
   view && view.render(candles, A, tf, show);
   checkTrades();
@@ -231,6 +254,8 @@ async function boot() {
   const saved = store.get('pythia.tf');
   await setTF(DUR[saved] ? saved : '1d');
   syncStatus({ state: 'off', msg: '', last: null, connected: sync.connected() });
+  // ostatní timeframy pro Pythia skóre (na pozadí)
+  Promise.all(['4h', '1w'].map(k => getTF(k).catch(() => null))).then(() => { computeScore(); plan(); });
   sync.start(() => checkTrades());
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);

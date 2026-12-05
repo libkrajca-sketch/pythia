@@ -188,6 +188,41 @@ export function edgeStats(c, ev, hz) {
   return { rows, base };
 }
 
+// Pythia skóre. data = { '4h': {A, c}, '1d': {A, c}, '1w': {A, c} } (chybějící TF se přeskočí), fg = aktuální Fear & Greed, S = SCORE z configu.
+// Vrací { score 0–100, bias 1/-1/0, label, tf: {tf: {score, dir}}, parts: [{text, pts}] }.
+export function pythiaScore(data, fg, S) {
+  const parts = [], tf = {}, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  let trend = 0, wsum = 0, sig = 0;
+  for (const k of ['4h', '1d', '1w']) {
+    const d = data[k]; if (!d) continue;
+    const { A, c } = d, i = c.length - 1, p = c[i].close, m50 = A.m50[i], m200 = A.m200[i];
+    let t = 0;
+    if (m200) { t += p > m200 ? 1 : -1; if (m50) t += m50 > m200 ? 1 : -1; }
+    if (m50) t += p > m50 ? 0.5 : -0.5;
+    const max = m200 ? 2.5 : 0.5;
+    tf[k] = { score: t / max, dir: t / max > 0.2 ? 1 : t / max < -0.2 ? -1 : 0 };
+    trend += S.tfWeight[k] * (t / max); wsum += S.tfWeight[k];
+    // čerstvé signály vážené podle edge
+    if (k !== '1w') {
+      const since = c[Math.max(0, i - S.recentBars[k])].time, f = k === '1d' ? 1 : 0.5;
+      A.ev.filter(e => e.t >= since && e.group && S.signals[e.group] != null).forEach(e => {
+        const pts = S.signals[e.group] * f; sig += pts;
+        parts.push({ text: e.group + ' (' + k.toUpperCase() + ')', pts });
+      });
+    }
+  }
+  trend = wsum ? trend / wsum : 0;
+  const sigMix = clamp(sig / 3, -1, 1);
+  const fgMix = fg == null ? 0 : fg <= S.fgLow ? 1 : fg >= S.fgHigh ? -1 : 0;
+  parts.unshift({ text: 'Trend 4H/1D/1W (MA50, MA200)', pts: trend * S.mix.trend * 50 });
+  if (fgMix) parts.push({ text: 'Fear & Greed ' + fg + (fgMix > 0 ? ' – extrémní strach (kontra)' : ' – extrémní chamtivost (kontra)'), pts: fgMix * S.mix.fg * 50 });
+  const raw = S.mix.trend * trend + S.mix.signals * sigMix + S.mix.fg * fgMix;
+  const score = Math.round(50 + 50 * clamp(raw, -1, 1));
+  const bias = score >= S.long ? 1 : score <= S.short ? -1 : 0;
+  const dirs = Object.values(tf).map(x => x.dir), agree = dirs.length > 1 && dirs.every(x => x !== 0 && x === dirs[0]);
+  return { score, bias, label: bias > 0 ? 'Long' : bias < 0 ? 'Short' : 'Neutrál', tf, agree, parts };
+}
+
 // Role úrovně vůči aktuální ceně: nad cenou rezistence / prolomená podpora, pod cenou podpora / prolomená rezistence
 export function levelRole(l, above) {
   if (l.round) return 'psychologická úroveň';
