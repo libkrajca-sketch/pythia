@@ -41,8 +41,11 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   (obchody.json, js/sync.js, klíč = fine-grained token jen pro pythia-data, Contents R/W, uložený jen v zařízení).
   Na PC: obchody.bat → Dokumenty\pythia-data, nahrat.bat stahuje i deník. Ověřeno PC ↔ iPhone.
 
+- 5. 12. 2026 21:30: VYHODNOCENÍ EDGE – karta „Edge signálů“ (edgeStats v analysis.js, fetchKlinesAll v data.js, EDGE v configu),
+  historie 1D od 2017, 4H 5000 svíček, 1W celá. Výsledky prvního běhu v EDGE_VYSLEDKY.md.
+
 ## Další kroky
-**Na řadě:** vyhodnocení edge → Pythia skóre + shoda 4H/1D/1W → Kelly → funding/OI.
+**Na řadě:** Pythia skóre + shoda 4H/1D/1W (váhy signálů podle edge z EDGE_VYSLEDKY.md) → Kelly → funding/OI.
 
 **Hotovo (viz výše) – původní zadání:**
 - A) Úrovně podle varianty B: na ose krátce R1/R2 (nad cenou), S1/S2 (pod cenou); v „Co teď graf říká“ role a příběh
