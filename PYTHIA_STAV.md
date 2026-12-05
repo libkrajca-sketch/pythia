@@ -77,9 +77,18 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   připočte se k výslednému P&L a R), „Zavřít vše“.
 - Oprava: barevná čísla ve statistikách byla malá (CSS .tstats span). Ověřeno headless (demo data, 390 px): bez chyb.
 
+- Ověřeno živě 22:00: detail značky (ťuknutí do grafu) a cenové alarmy OK.
+
+**5. 12. 2026 ~22:10 – vstup z grafu, zóny, volume profile (čeká na nahrat.bat, SW pythia-v17):**
+- VSTUP Z GRAFU: v detailu po ťuknutí „Long od X“ / „Short od X“ – přichytí se k nejbližší úrovni (PLAN.clickSnap 2 %),
+  planAt() v plan.js: vstup = úroveň (u ceny tržně), SL za zónu + slAtr × ATR, cíle = další úrovně / ATR; otevře formulář obchodu s R:R.
+- ZÓNY ÚROVNÍ: pásmo kolem R1/R2/S1/S2 (šířka PAR[tf].cl, sytost podle počtu dotyků, LEVELS.zoneRgb/zoneAlpha); čáry s popisky zůstávají.
+- VOLUME PROFILE: objem podle ceny za viditelnou část grafu, vpravo, POC oranžově (VPROFILE v configu), přepínač „Objem dle ceny“.
+- Kreslí nový primitive createBackdropPrimitive (pod svíčkami). Oprava: L/S poměr s desetinnou čárkou (analysis.js → n8n přegenerováno).
+
 ## Další kroky
-**Na řadě:** ověřit živě detail značky / alarmy / správu obchodu → vstup z grafu (ťuknutí na úroveň → předvyplněný obchod),
-zóny úrovní místo čar, volume profile. Pak automatizace (n8n + Telegram, vyhodnocení deníku na pozadí).
+**Na řadě:** ověřit živě vstup z grafu / zóny / volume profile. Pak automatizace: n8n + Telegram (signály, cenové alarmy,
+stav otevřených obchodů z pythia-data), vyhodnocení deníku na pozadí.
 Později: ladit váhy SCORE podle dalších běhů edge (out-of-sample).
 
 **Hotovo (viz výše) – původní zadání:**

@@ -2,7 +2,7 @@
 import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES } from './config.js';
 import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
-import { computePlan, kellyPct } from './plan.js';
+import { computePlan, kellyPct, planAt } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
 import { createJournal, pnlOf, realized } from './trades.js';
@@ -21,7 +21,7 @@ const lc1 = s => s.charAt(0).toLowerCase() + s.slice(1); // malé jen první pí
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A = null, cache = {}, stopStream = null, plans = [];
-const show = { tech: true, fund: true, sent: true, der: true, lvl: true, pat: true, trd: true };
+const show = { tech: true, fund: true, sent: true, der: true, lvl: true, pat: true, trd: true, vp: true };
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
@@ -145,7 +145,16 @@ function showDetail({ t, price: px }) {
   }).join('');
   else if (c) h = '<div><h3>Svíčka ' + tstr(t) + '</h3><dl class="kv2"><dt>Open</dt><dd>' + usd(c.open) + '</dd><dt>High / Low</dt><dd>' + usd(c.high) + ' / ' + usd(c.low) + '</dd><dt>Close</dt><dd>' + usd(c.close) + ' (' + pct((c.close / c.open - 1) * 100) + ')</dd></dl><p class="note">Na této svíčce není žádná značka.</p></div>';
   const ap = px && px > 0 ? Math.round(px / 10) * 10 : null;
-  $('mdet').innerHTML = '<div class="mh"><span class="note">Detail · ' + LBL[tf] + '</span><button class="x" type="button" data-mclose aria-label="Zavřít">×</button></div>' + h +
+  // vstup z grafu: přichytit k nejbližší úrovni (do PLAN.clickSnap), jinak cena ťuknutí
+  let trade = '';
+  if (ap) {
+    const lv = A.levels.slice().sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px))[0], snap = lv && Math.abs(lv.p / px - 1) <= PLAN.clickSnap ? lv : null;
+    const at = snap ? snap.p : ap, up = at > p, info = snap ? (snap.round ? 'psychologická úroveň' : levelRole(snap, up) + (snap.n ? ', ' + dot(snap.n) : '')) + (snap.src ? ' · 1W' : '') : 'bez úrovně – cena ťuknutí';
+    const bL = '<button class="btn' + (up ? '' : ' primary') + '" type="button" data-at="' + at + '" data-side="L">Long od ' + usd(at) + '</button>';
+    const bS = '<button class="btn' + (up ? ' primary' : '') + '" type="button" data-at="' + at + '" data-side="S">Short od ' + usd(at) + '</button>';
+    trade = '<div class="sep"><p class="note">Obchod od ' + usd(at) + ' (' + esc(info) + ')</p><div class="row2">' + (up ? bS + bL : bL + bS) + '</div></div>';
+  }
+  $('mdet').innerHTML = '<div class="mh"><span class="note">Detail · ' + LBL[tf] + '</span><button class="x" type="button" data-mclose aria-label="Zavřít">×</button></div>' + h + trade +
     (ap ? '<div class="row2"><button class="btn" type="button" data-alarm="' + ap + '">⏰ Alarm na ' + usd(ap) + '</button></div>' : '');
   $('mdet').hidden = false;
 }
@@ -399,12 +408,18 @@ async function boot() {
 
 /* ---------- události UI ---------- */
 document.querySelectorAll('.tf').forEach(b => b.onclick = () => { if (b.dataset.tf !== tf && daily.length) setTF(b.dataset.tf); });
-document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat'].includes(l)) events(); });
+document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat', 'vp'].includes(l)) events(); });
 $('evs').onclick = e => { const b = e.target.closest('.ev'); if (!b || e.target.closest('a')) return; view && view.focus(+b.dataset.t); showDetail({ t: +b.dataset.t }); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 view && view.onClick(showDetail);
 $('mdet').onclick = e => {
   if (e.target.closest('[data-mclose]')) { $('mdet').hidden = true; return; }
   const a = e.target.closest('[data-alarm]'); if (a) addAlarm(+a.dataset.alarm);
+  const tb = e.target.closest('[data-at]');
+  if (tb && A) {
+    const r = $('risk').value === 'kelly' ? 1 : +$('risk').value, x = planAt(A, candles, +$('cap').value || 0, r, +tb.dataset.at, tb.dataset.side === 'L');
+    if ((x.L ? x.sl >= x.entry : x.sl <= x.entry) || !(x.qty > 0)) { toast({ title: 'Obchod nejde sestavit', body: 'Zkontroluj kapitál v plánu obchodu.' }); return; }
+    openForm(x); $('tf-title').textContent += ' · od ' + usd(x.entry) + ' · R:R ' + x.rr.toFixed(2).replace('.', ',');
+  }
 };
 $('pa-form').onsubmit = e => { e.preventDefault(); const v = +$('pa-price').value; if (v) { addAlarm(v); $('pa-price').value = ''; } };
 $('pa-list').onclick = e => { const b = e.target.closest('[data-pa-del]'); if (!b) return; alerts.removePrice(b.dataset.paDel); renderAlarms(); };

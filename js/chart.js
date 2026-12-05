@@ -1,5 +1,5 @@
 // Pythia – graf (TradingView Lightweight Charts v4)
-import { COL, DUR, PAR, MARKERS, PATTERNS, CHART, LEVELS } from './config.js';
+import { COL, DUR, PAR, MARKERS, PATTERNS, CHART, LEVELS, VPROFILE } from './config.js';
 import { nearLevels } from './analysis.js';
 
 const nfAxis = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
@@ -96,6 +96,54 @@ function createPatternsPrimitive() {
   };
 }
 
+/* ---------- Pozadí: zóny úrovní a volume profile (kreslí se pod svíčky) ---------- */
+function createBackdropPrimitive() {
+  let chart = null, series = null, requestUpdate = null, zones = [], candles = [], vpOn = false;
+  const Y = p => series.priceToCoordinate(p);
+  function drawZones(ctx, w) {
+    zones.forEach(z => {
+      const y1 = Y(z.hi), y2 = Y(z.lo); if (y1 == null || y2 == null) return;
+      ctx.fillStyle = `rgba(${LEVELS.zoneRgb},${z.a})`; ctx.fillRect(0, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1)));
+    });
+  }
+  // objem rozdělený rovnoměrně mezi low a high každé viditelné svíčky
+  function drawVP(ctx, w) {
+    const r = chart.timeScale().getVisibleLogicalRange(); if (!r || !candles.length) return;
+    const a = Math.max(0, Math.floor(r.from)), b = Math.min(candles.length - 1, Math.ceil(r.to)); if (b - a < 5) return;
+    const vis = candles.slice(a, b + 1), lo = Math.min(...vis.map(c => c.low)), hi = Math.max(...vis.map(c => c.high)), N = VPROFILE.bins, step = (hi - lo) / N;
+    if (!(step > 0)) return;
+    const bins = new Array(N).fill(0);
+    vis.forEach(c => {
+      const i1 = Math.min(N - 1, Math.floor((c.low - lo) / step)), i2 = Math.min(N - 1, Math.floor((c.high - lo) / step)), v = c.volume / (i2 - i1 + 1);
+      for (let k = i1; k <= i2; k++) bins[k] += v;
+    });
+    const mx = Math.max(...bins), poc = bins.indexOf(mx), maxW = w * VPROFILE.widthPct;
+    bins.forEach((v, k) => {
+      const y1 = Y(lo + (k + 1) * step), y2 = Y(lo + k * step); if (y1 == null || y2 == null) return;
+      const bw = v / mx * maxW;
+      ctx.fillStyle = k === poc ? VPROFILE.poc : `rgba(${VPROFILE.rgb},${VPROFILE.alpha})`;
+      ctx.fillRect(w - bw, Math.min(y1, y2) + 0.5, bw, Math.max(1, Math.abs(y2 - y1) - 1));
+    });
+  }
+  const renderer = {
+    draw(target) {
+      if (!chart || !series) return;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => { ctx.save(); drawZones(ctx, mediaSize.width); if (vpOn) drawVP(ctx, mediaSize.width); ctx.restore(); });
+    }
+  };
+  const view = { renderer: () => renderer, zOrder: () => 'bottom' };
+  return {
+    attached(param) {
+      chart = param.chart; series = param.series; requestUpdate = param.requestUpdate;
+      chart.timeScale().subscribeVisibleLogicalRangeChange(() => vpOn && requestUpdate && requestUpdate());
+    },
+    detached() { chart = series = null; },
+    updateAllViews() {},
+    paneViews() { return [view]; },
+    set(z, c, vp) { zones = z; candles = c; vpOn = vp; requestUpdate && requestUpdate(); }
+  };
+}
+
 /* ---------- Graf ---------- */
 export function createChartView(el) {
   if (!window.LightweightCharts) { el.innerHTML = '<p class="note" style="padding:20px">Knihovnu grafu se nepodařilo načíst.</p>'; return null; }
@@ -113,6 +161,7 @@ export function createChartView(el) {
   const lo = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
   const s50 = chart.addLineSeries({ ...lo, color: '#f7931a' }), s200 = chart.addLineSeries({ ...lo, color: '#a78bfa' });
   const pp = createPatternsPrimitive(); cs.attachPrimitive(pp);
+  const bp = createBackdropPrimitive(); cs.attachPrimitive(bp);
   let lvLines = [], planLines = [], tradeLines = [], tradeMarks = [], alarmLines = [], A = null, candles = [], tf = '1d', show = {}, clickCb = null;
   // klik / ťuknutí do grafu → čas svíčky a cena v místě ťuknutí
   chart.subscribeClick(prm => {
@@ -148,6 +197,15 @@ export function createChartView(el) {
     above.slice(0, 2).forEach((l, k) => add(l, 'R' + (k + 1)));
     below.slice(0, 2).forEach((l, k) => add(l, 'S' + (k + 1)));
   }
+  // zóny kolem úrovní R1/R2/S1/S2 (kulatá čísla bez zóny) + volume profile
+  function backdrop() {
+    let z = [];
+    if (show.lvl) {
+      const { above, below } = nearLevels(A, candles[candles.length - 1].close), hw = (PAR[tf].cl) / 2;
+      z = [...above.slice(0, 2), ...below.slice(0, 2)].filter(l => !l.round).map(l => ({ lo: l.p * (1 - hw), hi: l.p * (1 + hw), a: LEVELS.zoneAlpha[l.n >= LEVELS.strongTouches ? 2 : l.n >= LEVELS.midTouches ? 1 : 0] }));
+    }
+    bp.set(z, candles, !!show.vp);
+  }
   function patterns() {
     const last = candles.length - 1;
     pp.set(show.pat ? A.pats.filter(p => p.strong && p.end >= last - PATTERNS.recentBars) : [], last);
@@ -162,12 +220,12 @@ export function createChartView(el) {
       s50.setData(c.map((x, i) => A.m50[i] == null ? null : { time: x.time, value: A.m50[i] }).filter(Boolean));
       s200.setData(c.map((x, i) => A.m200[i] == null ? null : { time: x.time, value: A.m200[i] }).filter(Boolean));
       planLines.forEach(l => cs.removePriceLine(l)); planLines = [];
-      markers(); levels(); patterns();
+      markers(); levels(); patterns(); backdrop();
       const d = DUR[tf], narrow = el.clientWidth < 600 ? CHART.mobileViewFactor : 1;
       chart.timeScale().setVisibleRange({ from: c[c.length - 1].time - d * Math.round(PAR[tf].view * narrow), to: c[c.length - 1].time + d * 5 });
     },
     update(bar) { cs.update(ohlc(bar)); },
-    refresh(layer) { if (!A) return; if (layer === 'lvl') levels(); else if (layer === 'pat') { patterns(); markers(); } else markers(); },
+    refresh(layer) { if (!A) return; if (layer === 'lvl') { levels(); backdrop(); } else if (layer === 'vp') backdrop(); else if (layer === 'pat') { patterns(); markers(); } else markers(); },
     showPlan(x) {
       planLines.forEach(l => cs.removePriceLine(l));
       planLines = [[x.entry, '#e8ecf3', 'Vstup'], [x.sl, '#ef4444', 'SL'], [x.tp1, '#22c55e', 'TP1'], [x.tp2, '#22c55e', 'TP2']]

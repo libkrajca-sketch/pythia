@@ -17,7 +17,8 @@ export const PAR = {
 // Plán obchodu (doladíme)
 // maxLevelAtr / maxLevelPct = úroveň dál než tolik ATR nebo procent od ceny se pro plán ignoruje (nereálný vstup/cíl)
 // fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
-export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+// clickSnap = ťuknutí do grafu do této vzdálenosti od úrovně (podíl ceny) se přichytí k úrovni
+export const PLAN = { clickSnap: 0.02, minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
 
 // Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
 // recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp (6 = starší bez popisků)
@@ -35,7 +36,12 @@ export const CHART = { mobileViewFactor: 0.4, alarmColor: '#5b9bff', clickBars: 
 export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recentBars: 150, freshBars: 40, fadedAlpha: 0.4, fontPx: 11, targetBars: 12, maxTargets: 1, showNames: true, showTargets: true };
 
 // Úrovně: barva čar; počet dotyků pro střední (2 px) a silnou (3 px) čáru
-export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000 };
+// zoneRgb / zoneAlpha = pásmo kolem úrovně (šířka = PAR[tf].cl), silnější úroveň = sytější pásmo
+export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.06, 0.1, 0.15] };
+
+// Volume profile (objem podle ceny) za viditelnou část grafu: bins = počet pásem, widthPct = max. šířka (podíl šířky grafu),
+// alpha = průhlednost, poc = barva pásma s největším objemem (Point of Control)
+export const VPROFILE = { bins: 48, widthPct: 0.22, alpha: 0.16, rgb: '141,151,170', poc: 'rgba(247,147,26,.45)' };
 
 // Vzhled: barva velké ceny v hlavičce – 'change' (zelená/červená podle denní změny), 'orange', 'white'
 export const UI = { priceColor: 'change' };

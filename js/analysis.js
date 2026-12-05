@@ -184,8 +184,8 @@ export function derivEvents(d, D) {
   (d.ls || []).slice().sort((a, b) => a.t - b.t).forEach(x => {
     const now = x.r >= D.lsHigh ? 1 : x.r <= D.lsLow ? -1 : 0;
     if (now && now !== ls0) ev.push(now > 0
-      ? { t: day(x.t), layer: 'der', group: 'Přeplněné longy (L/S)', dir: -1, imp: 3, short: 'L/S ' + x.r.toFixed(2), title: 'Přeplněné longy – poměr long/short účtů ' + x.r.toFixed(2), txt: 'Většina účtů je long – kontra signál dolů.' }
-      : { t: day(x.t), layer: 'der', group: 'Přeplněné shorty (L/S)', dir: 1, imp: 3, short: 'L/S ' + x.r.toFixed(2), title: 'Přeplněné shorty – poměr long/short účtů ' + x.r.toFixed(2), txt: 'Většina účtů je short – kontra signál nahoru.' });
+      ? { t: day(x.t), layer: 'der', group: 'Přeplněné longy (L/S)', dir: -1, imp: 3, short: 'L/S ' + x.r.toFixed(2).replace('.', ','), title: 'Přeplněné longy – poměr long/short účtů ' + x.r.toFixed(2).replace('.', ','), txt: 'Většina účtů je long – kontra signál dolů.' }
+      : { t: day(x.t), layer: 'der', group: 'Přeplněné shorty (L/S)', dir: 1, imp: 3, short: 'L/S ' + x.r.toFixed(2).replace('.', ','), title: 'Přeplněné shorty – poměr long/short účtů ' + x.r.toFixed(2).replace('.', ','), txt: 'Většina účtů je short – kontra signál nahoru.' });
     ls0 = now;
   });
   return ev;
