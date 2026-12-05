@@ -90,7 +90,7 @@ button,input,select{font:inherit;color:inherit}
 .btn.primary{background:var(--btc);color:#1a0f00;border-color:var(--btc)}
 .tstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
 .tstats div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.tstats b{display:block;font-size:20px;white-space:nowrap}.tstats span{font-size:12px;color:var(--mute)}
+.tstats b{display:block;font-size:20px;white-space:nowrap}.tstats div>span{font-size:12px;color:var(--mute)}
 .tcard{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);margin-bottom:10px;display:grid;gap:6px}
 .tcard .top2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:700}
 .tcard .meta{font-size:14px;color:var(--mute)}
@@ -137,3 +137,16 @@ button,input,select{font:inherit;color:inherit}
   .tog{flex:none;min-height:38px;padding:6px 12px}
   #demoNote{flex:none}
 }
+
+/* detail značky pod grafem */
+.mdet{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:14px 16px;display:grid;gap:8px}
+.mdet .mh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.mdet h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}
+.mdet .x{background:none;border:0;color:var(--mute);font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
+.mdet p{margin:0;font-size:14px}.mdet .kv2{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}
+.mdet .kv2 dt{color:var(--mute)}.mdet .kv2 dd{margin:0;font-weight:600}
+.mdet .sep{border-top:1px solid var(--line);padding-top:8px}
+/* křivka kapitálu */
+.eq{margin:0 0 12px}.eq svg{width:100%;height:120px;display:block;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.eq .note{margin:4px 0 0}
+#pa-list li{display:flex;justify-content:space-between;align-items:center;gap:8px}

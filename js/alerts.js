@@ -11,6 +11,7 @@ export function createAlerts(onFire) {
   st.prefs = { ...ALERTS, ...(st.prefs || {}) };
   st.seen = st.seen || {};
   st.history = st.history || [];
+  st.price = st.price || [];   // cenové alarmy [{id, p, up}] – up = cena musí vystoupat na p, jinak klesnout
   for (const k in st.seen) if (st.seen[k] < Date.now() - 45 * 864e5) delete st.seen[k];
   let lastPrice = null, primed = false;
 
@@ -24,6 +25,25 @@ export function createAlerts(onFire) {
     onFire(item);
     try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Pythia: ' + title, { body }); } catch (e) {}
   };
+
+  const push = (title, body) => {
+    const item = { at: Date.now(), title, body };
+    st.history.unshift(item); st.history = st.history.slice(0, 30); save(st); onFire(item);
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Pythia: ' + title, { body }); } catch (e) {}
+  };
+  // Cenové alarmy: jednorázové, po zásahu se smažou. Kontrolují se i při prvním průchodu (zásah, když byla appka zavřená, se ohlásí).
+  function checkPrice(price, lo = price, hi = price) {
+    const hit = st.price.filter(a => a.up ? hi >= a.p : lo <= a.p);
+    if (!hit.length) return false;
+    st.price = st.price.filter(a => !hit.includes(a));
+    hit.forEach(a => push('Cenový alarm ' + Math.round(a.p).toLocaleString('cs-CZ') + ' $', 'BTC ' + (a.up ? 'vystoupal na' : 'klesl na') + ' ' + Math.round(a.p).toLocaleString('cs-CZ') + ' $' + (a.note ? ' – ' + a.note : '') + '.'));
+    save(st); return true;
+  }
+  function addPrice(p, price, note) {
+    if (!(p > 0) || !(price > 0) || Math.abs(p / price - 1) < 0.0005) return null;
+    const a = { id: Date.now().toString(36), p, up: p > price, note: note || '', at: Date.now() };
+    st.price.push(a); st.price.sort((x, y) => y.p - x.p); save(st); return a;
+  }
 
   // Zavolat po každé analýze / ticku. První průchod jen označí staré události jako viděné.
   function check(A, price, tf) {
@@ -50,7 +70,9 @@ export function createAlerts(onFire) {
   }
 
   return {
-    check, askPermission,
+    check, askPermission, checkPrice, addPrice,
+    prices: () => st.price,
+    removePrice: id => { st.price = st.price.filter(a => a.id !== id); save(st); },
     prefs: () => st.prefs,
     setPref: (k, v) => { st.prefs[k] = v; save(st); },
     history: () => st.history,

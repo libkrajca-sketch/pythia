@@ -25,7 +25,8 @@ export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5]
 export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 6, hidePivots: true, fundAlwaysLabel: true };
 
 // Graf: na úzké obrazovce (< 600 px) ukázat jen tento podíl svíček z PAR.view
-export const CHART = { mobileViewFactor: 0.4 };
+// alarmColor = barva čar cenových alarmů, clickBars = do kolika svíček od kliknutí hledat značku
+export const CHART = { mobileViewFactor: 0.4, alarmColor: '#5b9bff', clickBars: 1 };
 
 // Patterny v grafu (vlastní vykreslování):
 // rgb = barva (bílá), width = tloušťka hran, fillAlpha = průhlednost výplně, recentBars = kreslit jen patterny končící v posledních N svíčkách,
@@ -39,8 +40,9 @@ export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouc
 // Vzhled: barva velké ceny v hlavičce – 'change' (zelená/červená podle denní změny), 'orange', 'white'
 export const UI = { priceColor: 'change' };
 
-// Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %
-export const TRADES = { target: 'tp1', feePct: 0.04 };
+// Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %,
+// partialPct = kolik % pozice zavře tlačítko „Zavřít část“
+export const TRADES = { target: 'tp1', feePct: 0.04, partialPct: 50 };
 
 // Synchronizace deníku obchodů přes soukromý GitHub repozitář (iPhone ↔ PC ↔ složka Dokumenty\pythia-data)
 export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', branch: 'main', pullEverySec: 60 };

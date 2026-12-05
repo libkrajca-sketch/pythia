@@ -66,8 +66,20 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - 21:55: edge fundingu (7 dní): záporný 17× 71 % +2,4 % (kontra ↑ funguje); vysoký 15× – cena rostla v 73 %, Ø +3,5 %
   → přeznačeno na „Vysoký funding ↑“ (pokračování trendu). Obě značky v SCORE.signals s vahou 0,5 (malý vzorek). SW pythia-v15.
 
+**5. 12. 2026 ~22:15 – graf a obchody (čeká na nahrat.bat, SW pythia-v16):**
+- DETAIL ZNAČKY: ťuknutí do grafu (nebo na událost v seznamu) → panel pod grafem: název, vrstva, datum, směr, popis,
+  obecný výklad typu značky, edge daného signálu z karty Edge (počet, úspěšnost, Ø, edge), změna ceny od signálu.
+  Bez značky ukáže OHLC svíčky. Tlačítko „⏰ Alarm na X $“ podle místa ťuknutí.
+- CENOVÉ ALARMY (alerts.js): jednorázové, nad/pod podle aktuální ceny, v kartě Upozornění (zadat cenu / smazat),
+  v grafu modrá čárkovaná čára ⏰ (CHART.alarmColor). Kontrola při každém ticku WebSocketu.
+- STATISTIKY + KŘIVKA KAPITÁLU: profit factor, Ø zisk/ztráta, max. propad, nejdelší série ztrát; SVG křivka od kapitálu z plánu.
+- SPRÁVA OBCHODU: „SL na vstup“ (breakeven, jen když je obchod v zisku), „Zavřít 50 %“ (TRADES.partialPct, uloží se do t.parts,
+  připočte se k výslednému P&L a R), „Zavřít vše“.
+- Oprava: barevná čísla ve statistikách byla malá (CSS .tstats span). Ověřeno headless (demo data, 390 px): bez chyb.
+
 ## Další kroky
-**Na řadě:** ověřit deriváty živě → drobnosti (detail značky, alarmy, equity křivka).
+**Na řadě:** ověřit živě detail značky / alarmy / správu obchodu → vstup z grafu (ťuknutí na úroveň → předvyplněný obchod),
+zóny úrovní místo čar, volume profile. Pak automatizace (n8n + Telegram, vyhodnocení deníku na pozadí).
 Později: ladit váhy SCORE podle dalších běhů edge (out-of-sample).
 
 **Hotovo (viz výše) – původní zadání:**

@@ -36,6 +36,7 @@
 </header>
 
 <div class="fig"><div id="chart"></div></div>
+<div class="band" style="padding-top:10px;padding-bottom:0"><div class="mdet" id="mdet" hidden></div></div>
 <div class="band layers" style="padding-top:12px;padding-bottom:4px">
   <button class="tog" data-l="tech" aria-pressed="true"><i style="background:var(--tech)"></i>Technika</button>
   <button class="tog" data-l="fund" aria-pressed="true"><i style="background:var(--fund)"></i>Fundament</button>
@@ -105,6 +106,12 @@
         <button class="btn" type="button" id="al-test" style="flex:1;margin:0">Zkušební upozornění</button>
       </div>
       <p class="note" id="al-perm-st" style="margin:0">V appce hlídá Pythia, když je otevřená. Na Telegram posílá n8n i když spíš.</p>
+      <h3 class="sub" style="margin:6px 0 0">Cenové alarmy</h3>
+      <form class="row2" id="pa-form" style="margin:0">
+        <input id="pa-price" class="tok" type="number" inputmode="decimal" step="1" min="1" placeholder="Cena v $ (nebo ťukni do grafu)" aria-label="Cena alarmu">
+        <button class="btn primary" type="submit">Přidat</button>
+      </form>
+      <ul class="hist" id="pa-list"></ul>
       <ul class="hist" id="al-hist"></ul>
     </div>
   </section>
@@ -123,6 +130,7 @@
   <div class="card">
     <h2>Obchody</h2>
     <div class="tstats" id="tstats"></div>
+    <div class="eq" id="teq"></div>
     <div id="tactive"></div>
     <h3 class="sub">Historie</h3>
     <div class="scroll"><table class="ttab stack" id="thist"></table></div>

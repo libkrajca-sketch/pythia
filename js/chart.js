@@ -113,7 +113,13 @@ export function createChartView(el) {
   const lo = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
   const s50 = chart.addLineSeries({ ...lo, color: '#f7931a' }), s200 = chart.addLineSeries({ ...lo, color: '#a78bfa' });
   const pp = createPatternsPrimitive(); cs.attachPrimitive(pp);
-  let lvLines = [], planLines = [], tradeLines = [], tradeMarks = [], A = null, candles = [], tf = '1d', show = {};
+  let lvLines = [], planLines = [], tradeLines = [], tradeMarks = [], alarmLines = [], A = null, candles = [], tf = '1d', show = {}, clickCb = null;
+  // klik / ťuknutí do grafu → čas svíčky a cena v místě ťuknutí
+  chart.subscribeClick(prm => {
+    if (!clickCb || !prm.point || prm.time == null) return;
+    const price = cs.coordinateToPrice(prm.point.y);
+    clickCb({ t: prm.time, price: price == null ? null : price });
+  });
 
   const ohlc = ({ time, open, high, low, close }) => ({ time, open, high, low, close });
 
@@ -184,6 +190,12 @@ export function createChartView(el) {
         }
       });
       markers();
+    },
+    onClick(cb) { clickCb = cb; },
+    // cenové alarmy jako modré čárkované čáry
+    setAlarms(list) {
+      alarmLines.forEach(l => cs.removePriceLine(l));
+      alarmLines = list.map(a => cs.createPriceLine({ price: a.p, color: CHART.alarmColor, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '⏰' }));
     },
     focus(t) { const d = DUR[tf]; chart.timeScale().setVisibleRange({ from: t - d * 60, to: t + d * 30 }); }
   };

@@ -6,6 +6,9 @@ const KEY = 'pythia.trades';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
 const save = list => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {} };
 
+// už realizovaný zisk z částečných uzavření
+export const realized = t => (t.parts || []).reduce((a, x) => a + x.pnl, 0);
+
 export function pnlOf(t, exit) {
   const gross = (t.L ? exit - t.entry : t.entry - exit) * t.qty;
   const fees = (t.entry + exit) * t.qty * TRADES.feePct / 100;
@@ -30,7 +33,21 @@ export function createJournal(onChange) {
     const t = list.find(x => x.id === id); if (!t || (t.status !== 'open' && t.status !== 'pending')) return null;
     if (t.status === 'pending') { t.status = 'cancelled'; t.closedAt = Math.floor(Date.now() / 1000); t.reason = 'zrušeno'; persist([t]); return t; }
     t.status = 'closed'; t.exit = price; t.closedAt = Math.floor(Date.now() / 1000); t.reason = reason;
-    t.pnl = pnlOf(t, price); t.r = t.risk ? t.pnl / t.risk : null; persist([t]); return t;
+    t.pnl = pnlOf(t, price) + realized(t); t.r = t.risk ? t.pnl / t.risk : null; persist([t]); return t;
+  }
+  // Posun stop-lossu (např. na vstup = breakeven). Jen u otevřeného obchodu a jen ve směru ochrany zisku.
+  function moveSL(id, sl) {
+    const t = list.find(x => x.id === id); if (!t || t.status !== 'open') return null;
+    if (t.L ? sl <= t.sl : sl >= t.sl) return null;
+    t.sl = sl; persist([t]); return t;
+  }
+  // Částečné uzavření: zavře pct % pozice za cenu, zisk se uloží do t.parts a připočte se při konečném uzavření
+  function partial(id, price, pct) {
+    const t = list.find(x => x.id === id); if (!t || t.status !== 'open') return null;
+    const q = t.qty * pct / 100; if (!(q > 0) || q >= t.qty) return null;
+    const pnl = pnlOf({ ...t, qty: q }, price);
+    t.parts = [...(t.parts || []), { qty: q, price, pnl, at: Math.floor(Date.now() / 1000) }];
+    t.qty -= q; persist([t]); return { t, pnl };
   }
   function remove(id) { list = list.filter(x => x.id !== id); persist(); }
   // Sloučení se seznamem z jiného zařízení: obchod se stejným id vyhraje novější updatedAt
@@ -70,9 +87,18 @@ export function createJournal(onChange) {
   }
 
   function stats() {
-    const done = list.filter(t => t.status === 'closed'), wins = done.filter(t => t.pnl > 0);
-    const pnl = done.reduce((a, t) => a + t.pnl, 0), rs = done.filter(t => t.r != null);
-    return { count: done.length, wins: wins.length, winRate: done.length ? wins.length / done.length : null, pnl, avgR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null };
+    const done = list.filter(t => t.status === 'closed' && t.pnl != null), wins = done.filter(t => t.pnl > 0);
+    const pnl = done.reduce((a, t) => a + t.pnl, 0), rs = done.filter(t => t.r != null), losses = done.filter(t => t.pnl <= 0);
+    const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
+    // křivka: kumulativní P&L podle data uzavření, max. propad od vrcholu, nejdelší série ztrát
+    let cum = 0, peak = 0, dd = 0, streak = 0, maxStreak = 0;
+    const curve = done.slice().sort((a, b) => a.closedAt - b.closedAt).map(t => {
+      cum += t.pnl; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+      streak = t.pnl <= 0 ? streak + 1 : 0; maxStreak = Math.max(maxStreak, streak);
+      return { t: t.closedAt, v: cum };
+    });
+    return { count: done.length, wins: wins.length, winRate: done.length ? wins.length / done.length : null, pnl, avgR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null,
+      pf: gl > 0 ? gw / gl : null, avgWin: wins.length ? gw / wins.length : null, avgLoss: losses.length ? -gl / losses.length : null, maxDD: dd, maxStreak, curve };
   }
 
   function csv() {
@@ -82,5 +108,5 @@ export function createJournal(onChange) {
     return [head, ...rows].map(r => r.join(';')).join('\n');
   }
 
-  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, toggleHidden, merge, evaluate, stats, csv };
+  return { all: () => list, active: () => list.filter(t => t.status === 'open' || t.status === 'pending'), add, close, remove, toggleHidden, moveSL, partial, merge, evaluate, stats, csv };
 }
