@@ -86,8 +86,11 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - VOLUME PROFILE: objem podle ceny za viditelnou část grafu, vpravo, POC oranžově (VPROFILE v configu), přepínač „Objem dle ceny“.
 - Kreslí nový primitive createBackdropPrimitive (pod svíčkami). Oprava: L/S poměr s desetinnou čárkou (analysis.js → n8n přegenerováno).
 
+- Ověřeno živě 22:05: zóny, volume profile, vstup z grafu OK. Oprava: planAt bral cíl i ~50 % daleko → stejný limit
+  vzdálenosti úrovní jako hlavní plán (maxLevelAtr / maxLevelPct), jinak ATR. SW pythia-v18.
+
 ## Další kroky
-**Na řadě:** ověřit živě vstup z grafu / zóny / volume profile. Pak automatizace: n8n + Telegram (signály, cenové alarmy,
+**Na řadě:** Pak automatizace: n8n + Telegram (signály, cenové alarmy,
 stav otevřených obchodů z pythia-data), vyhodnocení deníku na pozadí.
 Později: ladit váhy SCORE podle dalších běhů edge (out-of-sample).
 

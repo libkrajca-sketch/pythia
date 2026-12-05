@@ -38,7 +38,9 @@ export function planAt(A, candles, cap, riskPct, lvl, L) {
   const i = candles.length - 1, p = candles[i].close, atr = A.atr[i - 1] || p * 0.03, [f1, f2] = PLAN.fallbackAtr;
   const inZone = Math.abs(p / lvl - 1) < PLAN.zone, entry = inZone ? p : lvl;
   const sl = L ? Math.min(entry, lvl) * (1 - PLAN.zone / 3) - PLAN.slAtr * atr : Math.max(entry, lvl) * (1 + PLAN.zone / 3) + PLAN.slAtr * atr;
-  const nx = A.levels.filter(l => L ? l.p > entry * (1 + PLAN.zone) : l.p < entry * (1 - PLAN.zone)).sort((a, b) => L ? a.p - b.p : b.p - a.p);
+  // cíle jen z úrovní v reálné vzdálenosti (stejný limit jako hlavní plán), jinak násobky ATR
+  const far = Math.min(PLAN.maxLevelAtr * atr, PLAN.maxLevelPct * entry);
+  const nx = A.levels.filter(l => (L ? l.p > entry * (1 + PLAN.zone) : l.p < entry * (1 - PLAN.zone)) && Math.abs(l.p - entry) <= far).sort((a, b) => L ? a.p - b.p : b.p - a.p);
   const tp1 = nx[0]?.p ?? entry + (L ? 1 : -1) * f1 * atr, tp2 = nx[1]?.p ?? tp1 + (L ? 1 : -1) * (f2 - f1) * atr;
   const d = Math.abs(entry - sl), qty = cap * riskPct / 100 / d, notional = qty * entry;
   return { L, entry, sl, tp1, tp2, qty, notional, lev: notional / cap, rr: Math.abs(tp1 - entry) / d, risk: cap * riskPct / 100, how: inZone ? 'tržně teď' : 'limitní příkaz' };
