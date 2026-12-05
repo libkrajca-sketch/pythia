@@ -45,6 +45,9 @@ export const TRADES = { target: 'tp1', feePct: 0.04 };
 // Synchronizace deníku obchodů přes soukromý GitHub repozitář (iPhone ↔ PC ↔ složka Dokumenty\pythia-data)
 export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', branch: 'main', pullEverySec: 60 };
 
+// Vyhodnocení edge: horizonty (svíčky), hlavní horizont pro řazení, min. počet výskytů pro důvěryhodnost, kolik svíček stáhnout
+export const EDGE = { hz: [1, 3, 7, 30], mainH: 7, minN: 15, bars: { '4h': 5000, '1d': 3500, '1w': 1000 } };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

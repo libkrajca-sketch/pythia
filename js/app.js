@@ -1,7 +1,7 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole } from './analysis.js';
-import { fetchKlines, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats } from './analysis.js';
+import { fetchKlines, fetchKlinesAll, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
@@ -125,6 +125,39 @@ function checkTrades() {
   renderTrades();
 }
 
+/* ---------- vyhodnocení edge ---------- */
+const edgeCache = {};
+async function runEdge() {
+  const t = tf;
+  $('edge-st').textContent = 'Stahuji historii a počítám…'; $('edge-run').disabled = true;
+  try {
+    let c = candles;
+    if (live) { try { c = await fetchKlinesAll(t, EDGE.bars[t]); } catch (e) { c = candles; } }
+    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: sentEv });
+    edgeCache[t] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
+    if (t === tf) renderEdge();
+  } catch (e) { $('edge-st').textContent = 'Výpočet selhal: ' + e.message; }
+  $('edge-run').disabled = false;
+}
+function renderEdge() {
+  const E = edgeCache[tf], H = EDGE.mainH, sg = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(2).replace('.', ',') + ' %';
+  $('edge-tf').textContent = LBL[tf];
+  if (!E) { $('edge-st').textContent = 'Spočítá, jak se cena vyvíjela po každém typu signálu na celé dostupné historii ' + LBL[tf] + '.'; $('edge-tab').innerHTML = ''; return; }
+  const b = E.base[H];
+  $('edge-st').textContent = E.bars + ' svíček (' + dstr(E.from) + ' – ' + dstr(E.to) + '). Náhodná svíčka: za ' + H + ' svíček Ø ' + sg(b.avg) + ', růst v ' + Math.round(b.upRate * 100) + ' % případů. ' +
+    'Úspěšnost = cena se pohnula ve směru signálu. Edge = o kolik byl výsledek lepší než náhodná svíčka. Méně než ' + EDGE.minN + ' výskytů = málo dat.';
+  const rows = E.rows.slice().sort((x, y) => ((y[H]?.edge ?? -9) - (x[H]?.edge ?? -9)));
+  const L = ['Signál', 'Počet', 'Úspěšnost ' + H + ' sv.', ...EDGE.hz.map(h => 'Ø ' + h + ' sv.'), 'Edge ' + H + ' sv.'];
+  const cls = v => v == null ? '' : v >= 0 ? 'up' : 'dn';
+  $('edge-tab').innerHTML = '<thead><tr>' + L.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => {
+    const few = r.n < EDGE.minN, m = r[H];
+    const c = [esc(r.group) + (few ? ' <span class="note">· málo dat</span>' : ''), r.n, m ? Math.round(m.win * 100) + ' %' : '—',
+      ...EDGE.hz.map(h => r[h] ? '<span class="' + cls(r[h].avg) + '">' + sg(r[h].avg) + '</span>' : '—'),
+      m ? '<b class="' + cls(m.edge) + '">' + sg(m.edge) + '</b>' : '—'];
+    return '<tr' + (few ? ' class="few"' : '') + '>' + c.map((v, i) => '<td data-l="' + L[i] + '">' + v + '</td>').join('') + '</tr>';
+  }).join('') + '</tbody>';
+}
+
 /* ---------- synchronizace ---------- */
 function syncStatus({ state, msg, last, connected }) {
   const t = last ? ' · naposledy ' + last.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -176,7 +209,7 @@ async function setTF(t) {
   $('tfl').textContent = LBL[t];
   candles = await getTF(t);
   if (t !== '1w') await loadWeeklyLevels();
-  renderAll(); countdown(); store.set('pythia.tf', t);
+  renderAll(); renderEdge(); countdown(); store.set('pythia.tf', t);
   if (live) {
     stopStream && stopStream();
     let last = 0;
@@ -235,6 +268,7 @@ $('tactive').onclick = e => {
   if (t && t.status === 'closed') toast({ title: 'Obchod zavřen', body: (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
   renderTrades();
 };
+$('edge-run').onclick = runEdge;
 $('sync-form').onsubmit = async e => { e.preventDefault(); const v = $('sync-token').value; $('sync-token').value = ''; if (v.trim()) { await sync.setToken(v); checkTrades(); } };
 $('sync-now').onclick = async () => { await sync.run(true); checkTrades(); };
 $('sync-off').onclick = () => sync.disconnect();

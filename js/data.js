@@ -14,6 +14,20 @@ const kl = k => k.map(x => ({ time: x[0] / 1000, open: +x[1], high: +x[2], low: 
 export async function fetchKlines(tf, limit = 1000) {
   return kl(await getJSON(`${BINANCE}?symbol=${APP.symbol}&interval=${tf}&limit=${limit}`, 6000));
 }
+// Delší historie: stránkuje zpět po 1000 svíčkách (Binance vrací max 1000 na dotaz)
+export async function fetchKlinesAll(tf, max) {
+  let out = [], end = null;
+  while (out.length < max) {
+    const url = `${BINANCE}?symbol=${APP.symbol}&interval=${tf}&limit=1000` + (end ? `&endTime=${end}` : '');
+    const k = kl(await getJSON(url, 8000));
+    if (!k.length) break;
+    out = k.concat(out.filter(x => x.time > k[k.length - 1].time));
+    if (k.length < 1000) break;
+    end = k[0].time * 1000 - 1;
+  }
+  return out.slice(-max);
+}
+
 export async function fetchFG() {
   const f = await getJSON('https://api.alternative.me/fng/?limit=1000', 4000), m = {};
   f.data.forEach(d => m[+d.timestamp] = +d.value);

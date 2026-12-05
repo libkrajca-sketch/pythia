@@ -27,7 +27,7 @@ export function sentEvents(d, fg) {
     if (v <= 15 && p.every(x => x > 15)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Strach ' + v, title: 'Extrémní strach (F&G ' + v + ')', txt: 'Trh je v panice, sleduj reakci na podporách.' });
     if (v >= 85 && p.every(x => x < 85)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Chamtivost ' + v, title: 'Extrémní chamtivost (F&G ' + v + ')', txt: 'Trh je přehřátý, roste riziko korekce.' });
     const w = fg[ts[i - 7]];
-    if (w != null && Math.abs(v - w) >= 25 && !ev.some(e => Math.abs(e.t - ts[i]) < 86400 * 10)) ev.push({ t: ts[i], layer: 'sent', dir: v > w ? 1 : -1, imp: 3, short: 'Otočka', title: 'Otočka sentimentu za 7 dní (' + w + ' → ' + v + ')', txt: 'Nálada trhu se rychle změnila.' });
+    if (w != null && Math.abs(v - w) >= 25 && !ev.some(e => Math.abs(e.t - ts[i]) < 86400 * 10)) ev.push({ t: ts[i], layer: 'sent', group: 'Otočka sentimentu ' + (v > w ? '↑' : '↓'), dir: v > w ? 1 : -1, imp: 3, short: 'Otočka', title: 'Otočka sentimentu za 7 dní (' + w + ' → ' + v + ')', txt: 'Nálada trhu se rychle změnila.' });
   }
   return ev;
 }
@@ -44,15 +44,15 @@ export function analyze(c, opts) {
   for (let i = 201; i <= last; i++) {
     if (m200[i - 1] == null) continue;
     const a = m50[i - 1] - m200[i - 1], b = m50[i] - m200[i];
-    if (a <= 0 && b > 0) add(i, { kind: 'cross', dir: 1, imp: 5, short: 'Golden cross', title: 'Golden cross – MA50 protla MA200 nahoru', txt: 'Trend se otáčí nahoru.' });
-    if (a >= 0 && b < 0) add(i, { kind: 'cross', dir: -1, imp: 5, short: 'Death cross', title: 'Death cross – MA50 protla MA200 dolů', txt: 'Trend se otáčí dolů.' });
+    if (a <= 0 && b > 0) add(i, { kind: 'cross', group: 'Golden cross', dir: 1, imp: 5, short: 'Golden cross', title: 'Golden cross – MA50 protla MA200 nahoru', txt: 'Trend se otáčí nahoru.' });
+    if (a >= 0 && b < 0) add(i, { kind: 'cross', group: 'Death cross', dir: -1, imp: 5, short: 'Death cross', title: 'Death cross – MA50 protla MA200 dolů', txt: 'Trend se otáčí dolů.' });
   }
   // Průlom / průraz 60 svíček
   let lu = -99, ld = -99;
   for (let i = 61; i <= last; i++) {
     const hi = mx(H.slice(i - 60, i)), lo = mn(L.slice(i - 60, i));
-    if (C[i] > hi && C[i - 1] <= hi && i - lu > 10) { lu = i; add(i, { kind: 'breakout', dir: 1, imp: 4, short: 'Průlom', title: 'Průlom nad maximum 60 svíček', txt: 'Close ' + usd(C[i]) + ' nad ' + usd(hi) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
-    if (C[i] < lo && C[i - 1] >= lo && i - ld > 10) { ld = i; add(i, { kind: 'breakout', dir: -1, imp: 4, short: 'Průraz', title: 'Průraz pod minimum 60 svíček', txt: 'Close ' + usd(C[i]) + ' pod ' + usd(lo) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
+    if (C[i] > hi && C[i - 1] <= hi && i - lu > 10) { lu = i; add(i, { kind: 'breakout', group: 'Průlom 60 svíček ↑', dir: 1, imp: 4, short: 'Průlom', title: 'Průlom nad maximum 60 svíček', txt: 'Close ' + usd(C[i]) + ' nad ' + usd(hi) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
+    if (C[i] < lo && C[i - 1] >= lo && i - ld > 10) { ld = i; add(i, { kind: 'breakout', group: 'Průraz 60 svíček ↓', dir: -1, imp: 4, short: 'Průraz', title: 'Průraz pod minimum 60 svíček', txt: 'Close ' + usd(C[i]) + ' pod ' + usd(lo) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
   }
   // Konsolidace -> break
   let lr = -99;
@@ -64,7 +64,7 @@ export function analyze(c, opts) {
     if (!up && !dn) continue;
     lr = i; const strong = volOk(i);
     const txt = 'Pásmo ' + usd(rl) + ' – ' + usd(rh) + ' (20 svíček). Close ' + usd(C[i]) + (up ? ' nad horní' : ' pod dolní') + ' hranou' + (strong ? ', potvrzeno objemem.' : '.');
-    add(i, { kind: 'pattern', strong, dir: up ? 1 : -1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + (up ? 'Break ↑' : 'Break ↓'), title: 'Konsolidace a následný break ' + (up ? 'nahoru' : 'dolů'), txt });
+    add(i, { kind: 'pattern', group: 'Konsolidace ' + (up ? '↑' : '↓'), strong, dir: up ? 1 : -1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + (up ? 'Break ↑' : 'Break ↓'), title: 'Konsolidace a následný break ' + (up ? 'nahoru' : 'dolů'), txt });
     pats.push({ kind: 'two', name: 'Konsolidace', strong, dir: up ? 1 : -1, start: i - 20, end: i, up: [i - 20, rh, i, rh], lo: [i - 20, rl, i, rl], brk: { i, p: C[i] }, target: up ? rh + (rh - rl) : rl - (rh - rl) });
   }
   // Pivoty
@@ -87,7 +87,7 @@ export function analyze(c, opts) {
           const nm = top ? 'Dvojitý vrchol' : 'Dvojité dno', strong = volOk(j) || depth > P.neck * 1.6;
           add(a, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V1' : 'D1', title: nm + ' – první test', txt: 'Úroveň ' + usd(pa) + '.' });
           add(b, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V2' : 'D2', title: nm + ' – druhý test', txt: 'Úroveň ' + usd(pb) + ', neckline ' + usd(neck) + '.' });
-          add(j, { kind: 'pattern', strong, dir: top ? -1 : 1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + nm, title: nm + ' a následný break', txt: 'Close ' + usd(C[j]) + (top ? ' pod' : ' nad') + ' neckline ' + usd(neck) + '. Cíl podle výšky formace: ' + usd(top ? neck - (pa - neck) : neck + (neck - pa)) + '.' });
+          add(j, { kind: 'pattern', group: nm + (top ? ' ↓' : ' ↑'), strong, dir: top ? -1 : 1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + nm, title: nm + ' a následný break', txt: 'Close ' + usd(C[j]) + (top ? ' pod' : ' nad') + ' neckline ' + usd(neck) + '. Cíl podle výšky formace: ' + usd(top ? neck - (pa - neck) : neck + (neck - pa)) + '.' });
           pats.push({ kind: 'double', name: nm, strong, dir: top ? -1 : 1, start: a, end: j, peaks: [[a, pa], [b, pb]], neck: [a, neck, j, neck], brk: { i: j, p: C[j] }, target: top ? neck - (pa - neck) : neck + (neck - pa) });
           break;
         }
@@ -132,7 +132,7 @@ export function analyze(c, opts) {
       continue;
     }
     const strong = (volOk(j) ? 1 : 0) + (touches >= 5 ? 1 : 0) + (bias === dir ? 1 : 0) >= 2;
-    add(j, { kind: 'pattern', strong, dir, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + type, title: type + ' a break ' + (dir > 0 ? 'nahoru' : 'dolů'), txt: touches + ' dotyků hran' + (volOk(j) ? ', break s vysokým objemem' : '') + (bias && bias !== dir ? ', break proti typickému směru' : '') + '.' });
+    add(j, { kind: 'pattern', group: type + (dir > 0 ? ' ↑' : ' ↓'), strong, dir, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + type, title: type + ' a break ' + (dir > 0 ? 'nahoru' : 'dolů'), txt: touches + ' dotyků hran' + (volOk(j) ? ', break s vysokým objemem' : '') + (bias && bias !== dir ? ', break proti typickému směru' : '') + '.' });
     const ht = U.at(st) - D.at(st);
     pats.push({ kind: 'two', name: type, strong, dir, start: st, end: j, up: [st, U.at(st), j, U.at(j)], lo: [st, D.at(st), j, D.at(j)], brk: { i: j, p: C[j] }, target: dir > 0 ? U.at(j) + ht : D.at(j) - ht });
     busy = j;
@@ -158,6 +158,34 @@ export function analyze(c, opts) {
 
   const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });
   return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };
+}
+
+// Vyhodnocení edge: pro každou skupinu signálů výnos ve směru signálu po H svíčkách (od close signální svíčky),
+// úspěšnost (výnos > 0) a srovnání s náhodnou svíčkou (průměrný výnos všech svíček ve stejném směru).
+// hz = horizonty v počtu svíček, např. [1, 3, 7, 30]
+export function edgeStats(c, ev, hz) {
+  const C = c.map(x => x.close), n = C.length, ret = (i, h) => i + h < n ? C[i + h] / C[i] - 1 : null;
+  const base = {};
+  hz.forEach(h => { let s = 0, k = 0, up = 0; for (let i = 0; i + h < n; i++) { const r = ret(i, h); s += r; k++; if (r > 0) up++; } base[h] = { avg: k ? s / k : 0, upRate: k ? up / k : 0 }; });
+  const groups = {};
+  ev.filter(e => e.group && e.dir && e.i != null).forEach(e => {
+    const g = groups[e.group] || (groups[e.group] = { group: e.group, dir: e.dir, layer: e.layer, n: 0, h: {} });
+    g.n++;
+    hz.forEach(h => {
+      const r = ret(e.i, h); if (r == null) return;
+      const x = g.h[h] || (g.h[h] = { k: 0, sum: 0, win: 0 });
+      const d = r * e.dir; x.k++; x.sum += d; if (d > 0) x.win++;
+    });
+  });
+  const rows = Object.values(groups).map(g => {
+    const out = { group: g.group, dir: g.dir, layer: g.layer, n: g.n };
+    hz.forEach(h => {
+      const x = g.h[h]; const b = base[h];
+      out[h] = x && x.k ? { k: x.k, avg: x.sum / x.k, win: x.win / x.k, edge: x.sum / x.k - b.avg * g.dir, baseWin: g.dir > 0 ? b.upRate : 1 - b.upRate } : null;
+    });
+    return out;
+  });
+  return { rows, base };
 }
 
 // Role úrovně vůči aktuální ceně: nad cenou rezistence / prolomená podpora, pod cenou podpora / prolomená rezistence
