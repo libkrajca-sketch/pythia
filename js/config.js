@@ -24,6 +24,12 @@ export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5]
 // hidePivots = skrýt pomocné body dvojitého vrcholu/dna (V1, V2, D1, D2)
 export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 5, hidePivots: true, fundAlwaysLabel: true };
 
+// Patterny v grafu: barva linií; tvořící se pattern je čárkovaný
+export const PATTERNS = { color: '#e8ecf3', width: 2 };
+
+// Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %
+export const TRADES = { target: 'tp1', feePct: 0.04 };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

@@ -5,6 +5,7 @@ import { fetchKlines, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } fro
 import { computePlan } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
+import { createJournal, pnlOf } from './trades.js';
 
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
@@ -17,9 +18,11 @@ const dot = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A = null, cache = {}, stopStream = null, plans = [];
-const show = { tech: true, fund: true, sent: true, lvl: true, pat: true };
+const show = { tech: true, fund: true, sent: true, lvl: true, pat: true, trd: true };
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
+const journal = createJournal();
+let draft = null;
 
 /* ---------- render ---------- */
 function header() {
@@ -55,7 +58,7 @@ function plan() {
   $('tfp').textContent = LBL[tf];
   $('plans').innerHTML = plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
     [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')]]
-      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button></div>').join('');
+      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl><div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
   store.set('pythia.cap', $('cap').value); store.set('pythia.risk', $('risk').value);
 }
 function alertsUI() {
@@ -70,6 +73,49 @@ function toast(item) {
   d.innerHTML = '<b>' + esc(item.title) + '</b>' + esc(item.body);
   $('toasts').appendChild(d); setTimeout(() => d.remove(), 7000); alertsUI();
 }
+/* ---------- obchody ---------- */
+const price = () => candles[candles.length - 1].close;
+function openForm(x) {
+  draft = x;
+  $('tf-title').textContent = 'Realizovat ' + (x.L ? 'Long' : 'Short') + ' · ' + LBL[tf];
+  $('tf-entry').value = x.entry.toFixed(0); $('tf-sl').value = x.sl.toFixed(0); $('tf-tp1').value = x.tp1.toFixed(0); $('tf-tp2').value = x.tp2.toFixed(0);
+  $('tf-qty').value = x.qty.toFixed(5); $('tf-note').value = ''; $('tf-market').checked = x.how === 'tržně teď';
+  resize(); $('tform').hidden = false; $('tform').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function renderTrades() {
+  const st = journal.stats(), p = price(), act = journal.active(), hist = journal.all().filter(t => t.status === 'closed' || t.status === 'cancelled');
+  const open = act.filter(t => t.status === 'open').reduce((a, t) => a + pnlOf(t, p), 0);
+  $('tstats').innerHTML = [
+    ['Uzavřené obchody', st.count], ['Úspěšnost', st.winRate == null ? '—' : Math.round(st.winRate * 100) + ' %'],
+    ['Realizovaný P&L', '<span class="' + (st.pnl >= 0 ? 'up' : 'dn') + '">' + (st.pnl >= 0 ? '+' : '') + usd(st.pnl) + '</span>'],
+    ['Průměr R', st.avgR == null ? '—' : st.avgR.toFixed(2).replace('.', ',')],
+    ['Otevřený P&L', '<span class="' + (open >= 0 ? 'up' : 'dn') + '">' + (open >= 0 ? '+' : '') + usd(open) + '</span>']
+  ].map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
+  $('tactive').innerHTML = act.length ? act.map(t => {
+    const live = t.status === 'open' ? pnlOf(t, p) : null;
+    return '<div class="tcard"><div class="top2"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · čeká na vstup' : ' · otevřený') + '</span>' +
+      (live == null ? '' : '<span class="' + (live >= 0 ? 'up' : 'dn') + '">' + (live >= 0 ? '+' : '') + usd(live) + '</span>') + '</div>' +
+      '<div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + ' · cíl ' + usd(t.target === 'tp2' ? t.tp2 : t.tp1) + ' · ' + t.qty.toFixed(4).replace('.', ',') + ' BTC' + (t.note ? ' · ' + esc(t.note) : '') + '</div>' +
+      '<div class="row2"><button class="btn" type="button" data-close="' + t.id + '">' + (t.status === 'pending' ? 'Zrušit příkaz' : 'Zavřít za ' + usd(p)) + '</button></div></div>';
+  }).join('') : '<p class="note">Žádný otevřený obchod. Realizuj ho z plánu obchodu.</p>';
+  const L = ['Datum', 'Obchod', 'Vstup', 'Výstup', 'Důvod', 'P&L', 'R'];
+  $('thist').innerHTML = hist.length ? '<thead><tr>' + L.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + hist.map(t => {
+    const c = [dstr(t.closedAt || t.createdAt), (t.L ? 'Long' : 'Short') + ' ' + LBL[t.tf], usd(t.entry), t.exit == null ? '—' : usd(t.exit), t.reason || '',
+      t.pnl == null ? '—' : '<span class="' + (t.pnl >= 0 ? 'up' : 'dn') + '">' + (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '</span>', t.r == null ? '—' : t.r.toFixed(2).replace('.', ',')];
+    return '<tr>' + c.map((v, i) => '<td data-l="' + L[i] + '">' + v + '</td>').join('') + '</tr>';
+  }).join('') + '</tbody>' : '<tbody><tr><td class="note">Zatím žádný uzavřený obchod.</td></tr></tbody>';
+  view && view.setTrades(journal.all());
+}
+function checkTrades() {
+  journal.evaluate(candles, price()).forEach(({ t, what }) => {
+    const side = (t.L ? 'Long' : 'Short') + ' ' + usd(t.entry);
+    if (what === 'filled') toast({ title: 'Obchod otevřen', body: side + ' – limitní příkaz se naplnil.' });
+    if (what === 'tp') toast({ title: 'Cíl zasažen', body: side + ' → ' + usd(t.exit) + ', ' + (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
+    if (what === 'sl') toast({ title: 'Stop-loss', body: side + ' → ' + usd(t.exit) + ', ' + usd(t.pnl) + '.' });
+  });
+  renderTrades();
+}
+
 function countdown() {
   const now = Date.now() / 1000, d = DUR[tf];
   const next = tf === '1w' ? (() => { const n = new Date(), wd = (n.getUTCDay() + 6) % 7; return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - wd + 7) / 1000; })() : Math.ceil(now / d) * d;
@@ -80,6 +126,7 @@ function renderAll() {
   A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv] });
   header(); say(); events(); plan();
   view && view.render(candles, A, tf, show);
+  checkTrades();
   alerts.check(A, candles[candles.length - 1].close, tf); alertsUI();
 }
 
@@ -102,7 +149,7 @@ async function setTF(t) {
     stopStream = stream(t, b => {
       if (b.time === candles[candles.length - 1].time) candles[candles.length - 1] = b; else { candles.push(b); renderAll(); return; }
       view && view.update(b);
-      if (Date.now() - last > 5000) { last = Date.now(); header(); plan(); alerts.check(A, b.close, tf); }
+      if (Date.now() - last > 5000) { last = Date.now(); header(); plan(); checkTrades(); alerts.check(A, b.close, tf); }
     });
   }
 }
@@ -118,15 +165,39 @@ async function boot() {
   await setTF(DUR[saved] ? saved : '1d');
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);
-    view && view.update(l); header();
+    view && view.update(l); header(); checkTrades();
   }, 2000);
 }
 
 /* ---------- události UI ---------- */
 document.querySelectorAll('.tf').forEach(b => b.onclick = () => { if (b.dataset.tf !== tf && daily.length) setTF(b.dataset.tf); });
-document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; view && view.refresh(l); if (!['lvl', 'pat'].includes(l)) events(); });
+document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat'].includes(l)) events(); });
 $('evs').onclick = e => { const b = e.target.closest('.ev'); if (!b || e.target.closest('a') || !view) return; view.focus(+b.dataset.t); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-$('plans').onclick = e => { const b = e.target.closest('[data-plan]'); if (!b || !view) return; view.showPlan(plans[+b.dataset.plan]); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('plans').onclick = e => {
+  const tr = e.target.closest('[data-trade]'); if (tr) { openForm(plans[+tr.dataset.trade]); return; }
+  const b = e.target.closest('[data-plan]'); if (!b || !view) return; view.showPlan(plans[+b.dataset.plan]); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('tform').onsubmit = e => {
+  e.preventDefault(); if (!draft) return;
+  const n = id => +$(id).value, entry = n('tf-entry'), sl = n('tf-sl'), qty = n('tf-qty'), L = draft.L;
+  if (!(entry > 0 && sl > 0 && qty > 0) || (L ? sl >= entry : sl <= entry)) { $('tf-title').textContent = 'Zkontroluj čísla: stop-loss musí být ' + (L ? 'pod' : 'nad') + ' vstupem.'; return; }
+  const market = $('tf-market').checked;
+  const t = journal.add({ tf, L, entry: market ? price() : entry, sl, tp1: n('tf-tp1'), tp2: n('tf-tp2'), qty, risk: Math.abs((market ? price() : entry) - sl) * qty, market, note: $('tf-note').value.trim() });
+  $('tform').hidden = true; draft = null;
+  toast({ title: market ? 'Obchod otevřen' : 'Limitní příkaz zadán', body: (t.L ? 'Long ' : 'Short ') + usd(t.entry) + ', SL ' + usd(t.sl) + '.' });
+  renderTrades();
+};
+// Při změně vstupu nebo SL přepočítat velikost tak, aby riziko zůstalo podle plánu
+const resize = () => { if (!draft) return; const e = $('tf-market').checked ? price() : +$('tf-entry').value, sl = +$('tf-sl').value; if (e > 0 && sl > 0 && e !== sl) $('tf-qty').value = (draft.risk / Math.abs(e - sl)).toFixed(5); };
+$('tf-market').onchange = resize; $('tf-entry').oninput = resize; $('tf-sl').oninput = resize;
+$('tf-cancel').onclick = () => { $('tform').hidden = true; draft = null; };
+$('tactive').onclick = e => {
+  const b = e.target.closest('[data-close]'); if (!b) return;
+  const t = journal.close(b.dataset.close, price(), 'ručně');
+  if (t && t.status === 'closed') toast({ title: 'Obchod zavřen', body: (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
+  renderTrades();
+};
+$('tcsv').onclick = async () => { try { await navigator.clipboard.writeText(journal.csv()); $('tcsv-st').textContent = 'CSV zkopírováno – vlož ho do Excelu nebo Google Sheets.'; } catch (e) { $('tcsv-st').textContent = 'Kopírování se nepovedlo.'; } };
 $('cap').oninput = () => A && plan(); $('risk').onchange = () => A && plan();
 $('pf').onsubmit = e => e.preventDefault();
 document.querySelectorAll('[data-al]').forEach(el => el.onchange = () => alerts.setPref(el.dataset.al, el.checked));

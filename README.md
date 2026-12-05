@@ -14,19 +14,20 @@ js/data.js              Binance REST + WebSocket, Fear & Greed, ukázková data
 js/chart.js             graf (Lightweight Charts 4.2.0)
 js/plan.js              plán Long/Short
 js/alerts.js            upozornění v appce
+js/trades.js            deník obchodů (localStorage)
 js/app.js               propojení UI
 sw.js, manifest.webmanifest, icons/   instalace na plochu
 n8n/pythia-alerts.json  workflow: každých 15 min → analýza → Telegram
 tools/build-n8n.mjs     přegeneruje n8n workflow z js/analysis.js
 ```
 
-## Nasazení (GitHub Pages, zdarma, jde i z iPadu)
+## Nasazení
 
-1. Na github.com vytvoř veřejný repozitář `pythia`.
-2. **Add file → Upload files** a nahraj obsah této složky (ne složku samotnou – `index.html` musí být v kořeni).
-3. **Settings → Pages → Branch: main, / (root) → Save.**
-4. Za minutu běží na `https://<tvuj-ucet>.github.io/pythia/` – tam už jdou živá data z Binance.
-5. V Safari: **Sdílet → Přidat na plochu.** Pythia se otevře jako appka bez lišty prohlížeče.
+Běží na https://libkrajca-sketch.github.io/pythia/ (GitHub Pages, repo `libkrajca-sketch/pythia`).
+
+- Lokální složka: `C:\Users\libkr\Documents\pythia` (propojená s GitHubem přes `propojit.bat`, jednorázově).
+- Každá změna: spustit `nahrat.bat` → git add + commit + push → web se obnoví za 1–2 minuty.
+- iPhone: Safari → **Sdílet → Přidat na plochu.**
 
 ## Upozornění na Telegram (n8n)
 

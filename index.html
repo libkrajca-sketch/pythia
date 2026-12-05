@@ -41,6 +41,7 @@
   <button class="tog" data-l="sent" aria-pressed="true"><i style="background:var(--sent)"></i>Sentiment</button>
   <button class="tog" data-l="lvl" aria-pressed="true"><i style="background:var(--btc)"></i>Úrovně</button>
   <button class="tog" data-l="pat" aria-pressed="true"><i style="background:#e8ecf3"></i>Patterny</button>
+  <button class="tog" data-l="trd" aria-pressed="true"><i style="background:var(--btc)"></i>Obchody</button>
   <span class="note" id="demoNote"></span>
 </div>
 
@@ -57,6 +58,19 @@
       <label>Riziko na obchod<select id="risk"><option value="0.5">0,5 %</option><option value="1" selected>1 %</option><option value="2">2 %</option></select></label>
     </form>
     <div class="plans" id="plans"></div>
+    <form class="tform" id="tform" hidden>
+      <h3 id="tf-title">Realizovat obchod</h3>
+      <div class="tgrid">
+        <label>Vstup ($)<input id="tf-entry" type="number" inputmode="decimal" step="any"></label>
+        <label>Stop-loss ($)<input id="tf-sl" type="number" inputmode="decimal" step="any"></label>
+        <label>Cíl 1 ($)<input id="tf-tp1" type="number" inputmode="decimal" step="any"></label>
+        <label>Cíl 2 ($)<input id="tf-tp2" type="number" inputmode="decimal" step="any"></label>
+        <label>Velikost (BTC)<input id="tf-qty" type="number" inputmode="decimal" step="any"></label>
+        <label>Poznámka<input id="tf-note" type="text" maxlength="120" placeholder="proč vstupuju"></label>
+      </div>
+      <label class="sw">Vstup tržně teď (jinak čeká limitní příkaz)<input id="tf-market" type="checkbox"></label>
+      <div class="row2"><button class="btn primary" type="submit">Potvrdit obchod</button><button class="btn" type="button" id="tf-cancel">Zrušit</button></div>
+    </form>
     <p class="note" style="margin:12px 0 0">Mechanická pravidla z úrovní a ATR, ne investiční doporučení. Velikost pozice = riziko / vzdálenost ke stop-lossu.</p>
   </section>
 
@@ -81,6 +95,18 @@
     </div>
   </section>
 </main>
+
+<section class="band" style="padding-top:0">
+  <div class="card">
+    <h2>Obchody</h2>
+    <div class="tstats" id="tstats"></div>
+    <div id="tactive"></div>
+    <h3 class="sub">Historie</h3>
+    <div class="scroll"><table class="ttab stack" id="thist"></table></div>
+    <div class="row2"><button class="btn" type="button" id="tcsv">Kopírovat CSV</button></div>
+    <p class="note" id="tcsv-st" style="margin:8px 0 0">Deník je uložený v tomhle zařízení – iPhone a počítač mají každý svůj.</p>
+  </div>
+</section>
 
 <section class="band" style="padding-top:0">
   <h2 style="font-size:19px;margin:6px 0 12px">Zaznamenané události</h2>

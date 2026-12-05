@@ -21,16 +21,20 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Plán Long/Short, upozornění v appce, n8n workflow
 
 - 5. 12. 2026: nasazeno na GitHub Pages – https://libkrajca-sketch.github.io/pythia/
-  (repo libkrajca-sketch/pythia), živá data z Binance ověřena
+  (repo libkrajca-sketch/pythia), živá data z Binance ověřena, appka na ploše iPhonu
+- Nasazování: Claude zapíše soubory do C:\Users\libkr\Documents\pythia, Libor spustí nahrat.bat (git push)
+- Pročištěný graf (MARKERS v configu), plán na novém min/max počítá cíle z ATR (fallbackAtr, maxLevelAtr)
+
+- Patterny bílé (PATTERNS v configu), tvořící se čárkovaně
+- Deník obchodů (js/trades.js): „Realizovat obchod“ z plánu, limitní/tržní vstup, automatické vyhodnocení SL/cíle,
+  P&L, R, úspěšnost, historie, export CSV. Ukládá se v zařízení (localStorage).
 
 ## Známé problémy
-- Graf je přeplněný: popisky značek se překrývají (hlavně u starších svíček)
-- Při nových minimech chybí úroveň pod cenou → plán použije nouzovou hodnotu (−6 %)
+- (zatím žádné otevřené)
 
 ## Další kroky
-1. Přidat na plochu iPhonu a otestovat
-2. Pročistit graf (popisky jen u nejdůležitějších / nejnovějších značek)
-3. Napojit n8n + Telegram bota
-4. Doladit výběr preferované varianty Long/Short
-5. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
-6. Vyhodnocení edge podle typu značky
+1. Napojit n8n + Telegram bota
+2. Doladit výběr preferované varianty Long/Short
+3. Synchronizace deníku obchodů mezi iPhonem a PC (např. přes n8n / Google Sheets)
+4. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
+5. Vyhodnocení edge podle typu značky

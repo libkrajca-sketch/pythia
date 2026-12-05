@@ -1,5 +1,5 @@
 // Pythia – graf (TradingView Lightweight Charts v4)
-import { COL, DUR, PAR, MARKERS } from './config.js';
+import { COL, DUR, PAR, MARKERS, PATTERNS } from './config.js';
 import { nearLevels } from './analysis.js';
 
 export function createChartView(el) {
@@ -15,7 +15,7 @@ export function createChartView(el) {
   vol.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
   const lo = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
   const s50 = chart.addLineSeries({ ...lo, color: '#f7931a' }), s200 = chart.addLineSeries({ ...lo, color: '#a78bfa' });
-  let lvLines = [], planLines = [], patSeries = [], A = null, candles = [], tf = '1d', show = {};
+  let lvLines = [], planLines = [], tradeLines = [], tradeMarks = [], patSeries = [], A = null, candles = [], tf = '1d', show = {};
 
   const ohlc = ({ time, open, high, low, close }) => ({ time, open, high, low, close });
 
@@ -26,10 +26,12 @@ export function createChartView(el) {
       if (e.kind === 'forming') return true;
       return e.t >= recent ? e.imp >= M.recentMinImp : e.imp >= M.oldMinImp;
     };
-    cs.setMarkers(A.ev.filter(e => show[e.layer] && !(M.hidePivots && e.kind === 'pivot')).map(e => ({
+    const ev = A.ev.filter(e => show[e.layer] && !(M.hidePivots && e.kind === 'pivot')).map(e => ({
       time: e.t, position: e.dir > 0 ? 'belowBar' : 'aboveBar', shape: e.dir > 0 ? 'arrowUp' : e.dir < 0 ? 'arrowDown' : 'circle',
       color: COL[e.layer], size: label(e) ? 1 : 0.6, text: label(e) ? e.short.replace('★ ', '★') : ''
-    })));
+    }));
+    const tm = show.trd ? tradeMarks : [];
+    cs.setMarkers([...ev, ...tm].sort((a, b) => a.time - b.time));
   }
   function levels() {
     lvLines.forEach(l => cs.removePriceLine(l)); lvLines = [];
@@ -41,10 +43,9 @@ export function createChartView(el) {
     patSeries.forEach(s => chart.removeSeries(s)); patSeries = [];
     if (!show.pat) return;
     A.pats.filter(p => p.strong).forEach(p => {
-      const color = p.forming ? '#e8ecf3' : p.dir > 0 ? '#22c55e' : '#ef4444';
       p.segs.forEach(g => {
         if (g.t2 <= g.t1) return;
-        const s = chart.addLineSeries({ color, lineWidth: 2, lineStyle: g.dash ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
+        const s = chart.addLineSeries({ color: PATTERNS.color, lineWidth: PATTERNS.width, lineStyle: g.dash || p.forming ? 2 : 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
         s.setData([{ time: g.t1, value: g.v1 }, { time: g.t2, value: g.v2 }]); patSeries.push(s);
       });
     });
@@ -68,6 +69,24 @@ export function createChartView(el) {
       planLines.forEach(l => cs.removePriceLine(l));
       planLines = [[x.entry, '#e8ecf3', 'Vstup'], [x.sl, '#ef4444', 'SL'], [x.tp1, '#22c55e', 'TP1'], [x.tp2, '#22c55e', 'TP2']]
         .map(([price, color, title]) => cs.createPriceLine({ price, color, lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title }));
+    },
+    // Obchody z deníku: čáry pro aktivní, značky vstupů a výstupů
+    setTrades(list) {
+      tradeLines.forEach(l => cs.removePriceLine(l)); tradeLines = [];
+      if (!candles.length) return;
+      const first = candles[0].time, dur = DUR[tf], snap = t => { let lo = 0, hi = candles.length - 1; if (t < first) return null; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (candles[m].time <= t) lo = m; else hi = m - 1; } return candles[lo].time; };
+      tradeMarks = [];
+      list.forEach(t => {
+        const ot = t.openedAt && snap(t.openedAt), ct = t.closedAt && t.status === 'closed' && snap(t.closedAt);
+        if (ot) tradeMarks.push({ time: ot, position: t.L ? 'belowBar' : 'aboveBar', shape: t.L ? 'arrowUp' : 'arrowDown', color: '#f7931a', text: (t.L ? 'Long ' : 'Short ') + 'vstup' });
+        if (ct) tradeMarks.push({ time: ct, position: 'aboveBar', shape: 'square', color: t.pnl >= 0 ? '#22c55e' : '#ef4444', text: (t.pnl >= 0 ? '+' : '') + Math.round(t.pnl) + ' $' });
+        if (show.trd && (t.status === 'open' || t.status === 'pending')) {
+          tradeLines.push(cs.createPriceLine({ price: t.entry, color: '#f7931a', lineWidth: 1, lineStyle: t.status === 'pending' ? 2 : 0, axisLabelVisible: true, title: (t.L ? 'Long' : 'Short') + (t.status === 'pending' ? ' čeká' : '') }));
+          tradeLines.push(cs.createPriceLine({ price: t.sl, color: '#ef4444', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'SL' }));
+          tradeLines.push(cs.createPriceLine({ price: t.target === 'tp2' ? t.tp2 : t.tp1, color: '#22c55e', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'Cíl' }));
+        }
+      });
+      markers();
     },
     focus(t) { const d = DUR[tf]; chart.timeScale().setVisibleRange({ from: t - d * 60, to: t + d * 30 }); }
   };

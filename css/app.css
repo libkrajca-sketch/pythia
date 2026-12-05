@@ -79,3 +79,24 @@ button,input,select{font:inherit;color:inherit}
 .toast{background:#1b2437;border:1px solid var(--btc);border-radius:12px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.45);animation:tin .25s ease-out}
 .toast b{display:block}
 @keyframes tin{from{transform:translateY(12px);opacity:0}}
+/* --- Obchody --- */
+.tform{margin-top:14px;padding:14px;border:1px solid var(--btc);border-radius:12px;background:var(--bg);display:grid;gap:10px}
+.tform h3{margin:0;font-size:17px}
+.tgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+.tgrid label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.tgrid input{min-height:44px;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:100%}
+.row2{display:flex;gap:8px;flex-wrap:wrap}.row2 .btn{flex:1;margin:0;min-width:140px}
+.btn.primary{background:var(--btc);color:#1a0f00;border-color:var(--btc)}
+.tstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.tstats div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tstats b{display:block;font-size:20px;white-space:nowrap}.tstats span{font-size:12px;color:var(--mute)}
+.tcard{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);margin-bottom:10px;display:grid;gap:6px}
+.tcard .top2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:700}
+.tcard .meta{font-size:14px;color:var(--mute)}
+.sub{font-size:16px;margin:14px 0 8px}
+.scroll{overflow-x:auto}
+.ttab{width:100%;border-collapse:collapse;font-size:14px}
+.ttab th,.ttab td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.ttab th:first-child,.ttab td:first-child,.ttab th:nth-child(2),.ttab td:nth-child(2){text-align:left}
+.ttab th{color:var(--mute);font-weight:600}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute)}.stack td:empty{display:none}}
