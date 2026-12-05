@@ -105,14 +105,17 @@ button,input,select{font:inherit;color:inherit}
 .price.up{color:var(--up)}.price.dn{color:var(--dn)}.price.btc{color:var(--btc)}
 .sm{display:none}
 @media(max-width:600px){
-  .top{padding-top:28px;gap:8px 12px;align-items:center}
-  .brand{width:auto;flex:1;order:0}.brand span{display:none}
-  .tfs{order:1}.tf{min-width:44px;min-height:38px}
+  .top{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand tfs" "price chg" "chips chips";gap:10px 12px;padding-top:28px;align-items:center}
+  .brand{grid-area:brand;width:auto;margin:0}.brand span{display:none}
+  .tfs{grid-area:tfs}.tf{min-width:44px;min-height:38px}
   .coin{display:none}
-  .pblock{order:2}
+  .pblock{grid-area:price}
   .price{font-size:clamp(28px,9vw,38px)}
-  .chg{order:3;font-size:14px;align-self:flex-end;padding-bottom:4px}
-  .chips{order:4;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:6px}
+  .chg{grid-area:chg;font-size:14px;align-self:end;padding-bottom:6px;text-align:right}
+  .chips{grid-area:chips;margin-left:0;flex-wrap:nowrap;overflow-x:auto;gap:6px}
   .chip{padding:4px 10px}
   .lbl{display:none}.sm{display:inline}
+  .layers{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px}
+  .tog{flex:none;min-height:38px;padding:6px 12px}
+  #demoNote{flex:none}
 }

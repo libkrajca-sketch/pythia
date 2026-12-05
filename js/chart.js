@@ -7,7 +7,17 @@ const nfAxis = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 /* ---------- Patterny: vlastní vykreslování (series primitive) ---------- */
 // Kreslí výplň, hrany, název, bod průrazu, cíl formace a tečky na vrcholech.
 function createPatternsPrimitive() {
-  let chart = null, series = null, requestUpdate = null, items = [], lastIdx = 0;
+  let chart = null, series = null, requestUpdate = null, items = [], lastIdx = 0, boxes = [], targetIds = new Set();
+  // Popisek bez překrývání: když místo zabírá jiný popisek, posune se o řádek výš (max 3×), jinak se vynechá
+  function label(ctx, text, x, y, color, below) {
+    ctx.font = `600 ${PATTERNS.fontPx}px Manrope, sans-serif`;
+    const w = ctx.measureText(text).width, h = PATTERNS.fontPx + 3;
+    for (let k = 0; k < 4; k++) {
+      const yy = below ? y + k * h : y - k * h, top = below ? yy : yy - h;
+      const hit = boxes.some(b => x < b.x + b.w && x + w > b.x && top < b.y + b.h && top + h > b.y);
+      if (!hit) { boxes.push({ x, y: top, w, h }); ctx.fillStyle = color; ctx.textBaseline = below ? 'top' : 'bottom'; ctx.fillText(text, x, yy); return; }
+    }
+  }
   const X = i => chart.timeScale().logicalToCoordinate(i);
   const Y = p => series.priceToCoordinate(p);
   const rgba = a => `rgba(${PATTERNS.rgb},${a})`;
@@ -39,8 +49,7 @@ function createPatternsPrimitive() {
 
     // 2) název přímo u formace
     if (labelAt && PATTERNS.showNames) {
-      ctx.font = `600 ${PATTERNS.fontPx}px Manrope, sans-serif`; ctx.fillStyle = rgba(0.85 * a); ctx.textBaseline = 'bottom';
-      ctx.fillText(p.forming ? p.name + ' · tvoří se' : p.name, labelAt[0], labelAt[1]);
+      label(ctx, p.forming ? p.name + ' · tvoří se' : p.name, labelAt[0], labelAt[1], rgba(0.85 * a), false);
     }
 
     // 3) bod průrazu + šipka, 4) cíl podle výšky formace
@@ -53,13 +62,12 @@ function createPatternsPrimitive() {
         const d = p.dir > 0 ? -1 : 1;                                                                                    // šipka ve směru průrazu
         ctx.beginPath(); ctx.moveTo(bx, by + d * 9); ctx.lineTo(bx - 5, by + d * 15); ctx.lineTo(bx + 5, by + d * 15); ctx.closePath();
         ctx.fillStyle = `rgba(${c},${a})`; ctx.fill();
-        if (p.target && PATTERNS.showTargets && !faded) {
+        if (p.target && PATTERNS.showTargets && targetIds.has(p)) {
           const ty = Y(p.target), tx2 = X(p.brk.i + PATTERNS.targetBars);
           if (ty != null && tx2 != null) {
             ctx.strokeStyle = `rgba(${c},0.9)`; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
             ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, ty); ctx.lineTo(tx2, ty); ctx.stroke(); ctx.setLineDash([]);
-            ctx.font = `600 ${PATTERNS.fontPx}px Manrope, sans-serif`; ctx.fillStyle = `rgba(${c},1)`; ctx.textBaseline = p.dir > 0 ? 'bottom' : 'top';
-            ctx.fillText('Cíl ~' + nfAxis.format(p.target), bx + 6, ty + (p.dir > 0 ? -3 : 3));
+            label(ctx, 'Cíl ~' + nfAxis.format(p.target), bx + 6, ty + (p.dir > 0 ? -3 : 3), `rgba(${c},1)`, p.dir < 0);
           }
         }
       }
@@ -69,7 +77,7 @@ function createPatternsPrimitive() {
   const renderer = {
     draw(target) {
       if (!chart || !series || !items.length) return;
-      target.useMediaCoordinateSpace(({ context: ctx }) => { ctx.save(); items.forEach(p => drawItem(ctx, p)); ctx.restore(); });
+      target.useMediaCoordinateSpace(({ context: ctx }) => { ctx.save(); boxes = []; items.forEach(p => drawItem(ctx, p)); ctx.restore(); });
     }
   };
   const view = { renderer: () => renderer, zOrder: () => 'top' };
@@ -79,7 +87,12 @@ function createPatternsPrimitive() {
     detached() { chart = series = null; },
     updateAllViews() {},
     paneViews() { return [view]; },
-    set(list, last) { items = list; lastIdx = last; requestUpdate && requestUpdate(); }
+    set(list, last) {
+      // nejnovější vpředu, aby měly přednost při umisťování popisků; cíl jen u maxTargets nejnovějších průrazů
+      items = list.slice().sort((a, b) => b.end - a.end); lastIdx = last;
+      targetIds = new Set(items.filter(p => p.brk && p.target && !p.forming && p.end >= last - PATTERNS.freshBars).slice(0, PATTERNS.maxTargets));
+      requestUpdate && requestUpdate();
+    }
   };
 }
 

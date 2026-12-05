@@ -29,8 +29,9 @@ export const CHART = { mobileViewFactor: 0.4 };
 
 // Patterny v grafu (vlastní vykreslování):
 // rgb = barva (bílá), width = tloušťka hran, fillAlpha = průhlednost výplně, recentBars = kreslit jen patterny končící v posledních N svíčkách,
-// freshBars = hotové patterny starší než N svíček se zeslabí na fadedAlpha, targetBars = délka čáry cíle, showNames / showTargets = názvy a cíle
-export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recentBars: 150, freshBars: 40, fadedAlpha: 0.4, fontPx: 11, targetBars: 12, showNames: true, showTargets: true };
+// freshBars = hotové patterny starší než N svíček se zeslabí na fadedAlpha, targetBars = délka čáry cíle, maxTargets = u kolika nejnovějších průrazů kreslit cíl,
+// showNames / showTargets = názvy a cíle
+export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recentBars: 150, freshBars: 40, fadedAlpha: 0.4, fontPx: 11, targetBars: 12, maxTargets: 1, showNames: true, showTargets: true };
 
 // Úrovně: barva čar; počet dotyků pro střední (2 px) a silnou (3 px) čáru
 export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000 };
