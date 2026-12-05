@@ -15,7 +15,14 @@ export const PAR = {
 };
 
 // Plán obchodu (doladíme)
-export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+// maxLevelAtr = úroveň dál než tolik ATR od ceny se pro plán ignoruje (nereálný vstup/cíl)
+// fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
+export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 6, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+
+// Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
+// recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp
+// hidePivots = skrýt pomocné body dvojitého vrcholu/dna (V1, V2, D1, D2)
+export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 5, hidePivots: true, fundAlwaysLabel: true };
 
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };

@@ -20,9 +20,17 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   trojúhelníky a klíny (vč. tvořících se), důležité úrovně
 - Plán Long/Short, upozornění v appce, n8n workflow
 
+- 5. 12. 2026: nasazeno na GitHub Pages – https://libkrajca-sketch.github.io/pythia/
+  (repo libkrajca-sketch/pythia), živá data z Binance ověřena
+
+## Známé problémy
+- Graf je přeplněný: popisky značek se překrývají (hlavně u starších svíček)
+- Při nových minimech chybí úroveň pod cenou → plán použije nouzovou hodnotu (−6 %)
+
 ## Další kroky
-1. Nasadit na GitHub Pages, ověřit živá data na iPhonu
-2. Napojit n8n + Telegram bota
-3. Doladit výběr preferované varianty Long/Short
-4. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
-5. Vyhodnocení edge podle typu značky
+1. Přidat na plochu iPhonu a otestovat
+2. Pročistit graf (popisky jen u nejdůležitějších / nejnovějších značek)
+3. Napojit n8n + Telegram bota
+4. Doladit výběr preferované varianty Long/Short
+5. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
+6. Vyhodnocení edge podle typu značky

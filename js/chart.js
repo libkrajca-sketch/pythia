@@ -1,5 +1,5 @@
 // Pythia – graf (TradingView Lightweight Charts v4)
-import { COL, DUR, PAR } from './config.js';
+import { COL, DUR, PAR, MARKERS } from './config.js';
 import { nearLevels } from './analysis.js';
 
 export function createChartView(el) {
@@ -20,9 +20,15 @@ export function createChartView(el) {
   const ohlc = ({ time, open, high, low, close }) => ({ time, open, high, low, close });
 
   function markers() {
-    cs.setMarkers(A.ev.filter(e => show[e.layer]).map(e => ({
+    const M = MARKERS, lastT = candles[candles.length - 1].time, recent = lastT - DUR[tf] * M.recentBars;
+    const label = e => {
+      if (e.layer === 'fund' && M.fundAlwaysLabel) return true;
+      if (e.kind === 'forming') return true;
+      return e.t >= recent ? e.imp >= M.recentMinImp : e.imp >= M.oldMinImp;
+    };
+    cs.setMarkers(A.ev.filter(e => show[e.layer] && !(M.hidePivots && e.kind === 'pivot')).map(e => ({
       time: e.t, position: e.dir > 0 ? 'belowBar' : 'aboveBar', shape: e.dir > 0 ? 'arrowUp' : e.dir < 0 ? 'arrowDown' : 'circle',
-      color: COL[e.layer], text: e.imp >= 4 || (e.imp >= 3 && e.layer !== 'tech') ? e.short : ''
+      color: COL[e.layer], size: label(e) ? 1 : 0.6, text: label(e) ? e.short.replace('★ ', '★') : ''
     })));
   }
   function levels() {

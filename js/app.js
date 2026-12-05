@@ -34,6 +34,8 @@ function say() {
   if (m200) out.push(p > m200 ? 'Cena je nad MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je býčí.' : 'Cena je pod MA200 (' + usd(m200) + ') – trend na ' + LBL[tf] + ' je medvědí.');
   if (m50) out.push(p > m50 ? 'Nad MA50 – krátkodobě drží kupci.' : 'Pod MA50 – krátkodobě tlačí prodejci.');
   if (above[0]) out.push('Důležitá úroveň nad cenou: ' + usd(above[0].p) + ' (' + dot(above[0].n) + '), ' + pct((above[0].p / p - 1) * 100).replace('+', '') + ' daleko.');
+  if (!above[0]) out.push('Cena je na novém maximu – nad ní není žádná historická úroveň, cíle počítám z ATR.');
+  if (!below[0]) out.push('Cena je na novém minimu – pod ní není žádná historická úroveň, cíle počítám z ATR.');
   if (below[0]) out.push('Důležitá úroveň pod cenou: ' + usd(below[0].p) + ' (' + dot(below[0].n) + '), ' + pct((p / below[0].p - 1) * 100).replace('+', '') + ' pod cenou.');
   const fm = A.ev.filter(e => e.kind === 'forming').pop();
   if (fm) out.push('Právě se tvoří: ' + fm.title.replace(' – tvoří se', '').toLowerCase() + '. ' + fm.txt);

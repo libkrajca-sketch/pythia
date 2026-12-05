@@ -3,10 +3,13 @@ import { PLAN } from './config.js';
 import { nearLevels } from './analysis.js';
 
 export function computePlan(A, candles, cap, riskPct) {
-  const i = candles.length - 1, { p, above, below } = nearLevels(A, candles[i].close);
-  const atr = A.atr[i - 1] || p * 0.03, risk = riskPct / 100;
+  const i = candles.length - 1, nl = nearLevels(A, candles[i].close), p = nl.p;
+  const atr = A.atr[i - 1] || p * 0.03, risk = riskPct / 100, far = PLAN.maxLevelAtr * atr;
+  const above = nl.above.filter(l => l.p - p <= far), below = nl.below.filter(l => p - l.p <= far);
   const bull = A.m200[i] ? p > A.m200[i] : A.m50[i] ? p > A.m50[i] : true;
-  const r1 = above[0]?.p ?? p * 1.06, r2 = above[1]?.p ?? r1 * 1.05, s1 = below[0]?.p ?? p * 0.94, s2 = below[1]?.p ?? s1 * 0.95;
+  const [f1, f2] = PLAN.fallbackAtr;
+  const r1 = above[0]?.p ?? p + f1 * atr, r2 = above[1]?.p ?? Math.max(r1, p) + (f2 - f1) * atr;
+  const s1 = below[0]?.p ?? p - f1 * atr, s2 = below[1]?.p ?? Math.min(s1, p) - (f2 - f1) * atr;
   const mk = L => {
     const lvl = L ? s1 : r1, inZone = Math.abs(p / lvl - 1) < PLAN.zone;
     const entry = inZone ? p : (L ? lvl * 1.003 : lvl * 0.997), sl = L ? lvl - PLAN.slAtr * atr : lvl + PLAN.slAtr * atr;
@@ -16,5 +19,5 @@ export function computePlan(A, candles, cap, riskPct) {
   const plans = [mk(true), mk(false)];
   const pick = plans.find(x => x.L === bull && x.rr >= PLAN.minRR) || null;
   plans.forEach(x => x.badge = x === pick ? 'Preferovaný' : x.rr < PLAN.minRR ? 'Slabé R:R – čekat' : 'Proti trendu');
-  return { plans, pick, bull };
+  return { plans, pick, bull, noLevelAbove: !above.length, noLevelBelow: !below.length };
 }
