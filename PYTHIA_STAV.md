@@ -48,8 +48,21 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   čerstvé signály vážené podle edge (30 %), Fear & Greed kontra (10 %). Karta + štítek v hlavičce, semafor TF,
   plán bere preferovanou stranu ze skóre (≥60 Long, ≤40 Short, mezi = neutrál). Živě ověřeno: 37 · Short (4H ▼, 1D ▼, 1W ■).
 
+- 5. 12. 2026 21:40: KELLY ½ (kellyPct v plan.js, KELLY v configu, payoff v edgeStats): zdroj = deník (≥10 obchodů) nebo edge
+  čerstvého 1D signálu; volba „Kelly ½“ v riziku; strop 3 %. Edge 1D se počítá na pozadí při startu.
+  Živě: Short (skóre 37) „bez edge“ (Průraz ↓: úspěšnost shortu 37 %, zisk/ztráta 0,89), Long 3 % (63 %, 1,13) – konflikt trend vs. návrat po průrazu.
+  Pozor: malé vzorky (20×) → Kelly často naráží na strop; zvážit fraction 0,25 nebo zmenšení W k 50 % podle počtu výskytů.
+
+**5. 12. 2026 ~22:00 – Kelly ¼ + shrinkage, deriváty (čeká na nahrat.bat):**
+- Kelly: f = W − (1−W)/R, W a R se stahují k neutrálu podle n/(n+shrinkN) (shrinkN 20), z toho ¼ (KELLY.fraction), strop 3 %.
+- Deriváty z Binance Futures (fapi): funding (historie ~1500 dní), OI a long/short účty (Binance dává jen 30 dní).
+  Nová vrstva „Deriváty“ (fialová): extrémní kladný/záporný funding, skok/propad OI, přeplněné longy/shorty (L/S).
+  Prahy v config DERIV. Karta „Deriváty“: funding teď (8 h + ročně), Ø 7 dní, OI 7/30 dní, výklad cena×OI, L/S.
+  Události jdou i do edge (vyhodnotí se po nasbírání dat). analysis.js změněn → n8n přegenerováno. SW pythia-v12.
+- Ověřit po nahrání: CORS fapi.binance.com na iPhonu/desktopu, konzole bez chyb.
+
 ## Další kroky
-**Na řadě:** Kelly velikost pozice (z úspěšnosti edge / deníku) → funding/OI → drobnosti (detail značky, alarmy, equity křivka).
+**Na řadě:** ověřit deriváty živě → drobnosti (detail značky, alarmy, equity křivka).
 Později: ladit váhy SCORE podle dalších běhů edge (out-of-sample).
 
 **Hotovo (viz výše) – původní zadání:**
@@ -70,5 +83,5 @@ graf na mobilu nebral stránce svislé posouvání, na mobilu méně svíček (C
 **Odloženo:**
 1. Napojit n8n + Telegram bota
 2. Doladit výběr preferované varianty Long/Short
-3. Fáze 2: zprávy → Claude skóre, ETF toky, funding, open interest
+3. Fáze 2: zprávy → Claude skóre, ETF toky
 4. Vyhodnocení edge podle typu značky

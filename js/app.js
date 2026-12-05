@@ -1,7 +1,7 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore } from './analysis.js';
-import { fetchKlines, fetchKlinesAll, fetchFG, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents } from './analysis.js';
+import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyPct } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
@@ -16,16 +16,17 @@ const dstr = t => { const d = new Date(t * 1000); return d.getUTCDate() + '. ' +
 const tstr = t => tf === '4h' ? new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : dstr(t);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dot = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
+const kLbl = 'Kelly ' + (KELLY.fraction === 0.5 ? '½' : KELLY.fraction === 0.25 ? '¼' : '×' + KELLY.fraction);
 const lc1 = s => s.charAt(0).toLowerCase() + s.slice(1); // malé jen první písmeno (MA50 zůstane MA50)
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A = null, cache = {}, stopStream = null, plans = [];
-const show = { tech: true, fund: true, sent: true, lvl: true, pat: true, trd: true };
+const show = { tech: true, fund: true, sent: true, der: true, lvl: true, pat: true, trd: true };
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [], PS = null;
+let draft = null, wLevels = [], PS = null, derEv = [], DV = null;
 
 /* ---------- render ---------- */
 function header() {
@@ -65,7 +66,7 @@ function kellyFor(x) {
   if (done.length >= KELLY.minTrades) {
     const win = done.filter(t => t.r > 0), loss = done.filter(t => t.r <= 0), W = win.length / done.length;
     const R = win.length && loss.length ? (win.reduce((a, t) => a + t.r, 0) / win.length) / (-loss.reduce((a, t) => a + t.r, 0) / loss.length || 1) : x.rr;
-    return { pct: kellyPct(W, R, KELLY), src: 'deník ' + done.length + ' obchodů, úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
+    return { pct: kellyPct(W, R, KELLY, done.length), src: 'deník ' + done.length + ' obchodů, úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
   }
   const E = edgeCache['1d'];
   if (E && PS) {
@@ -75,7 +76,7 @@ function kellyFor(x) {
       // stejný směr jako signál → jeho úspěšnost a poměr zisk/ztráta; opačný směr → obrácené
       const r = rows.sort((a, b) => b.n - a.n)[0], m = r[EDGE.mainH], same = (r.dir > 0) === x.L;
       const W = same ? m.win : 1 - m.win, R = m.payoff ? (same ? m.payoff : 1 / m.payoff) : 1;
-      return { pct: kellyPct(W, R, KELLY), src: 'edge: ' + r.group + ' (' + r.n + '×), úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
+      return { pct: kellyPct(W, R, KELLY, r.n), src: 'edge: ' + r.group + ' (' + r.n + '×), úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
     }
   }
   return null;
@@ -90,7 +91,7 @@ function plan() {
   $('tfp').textContent = LBL[tf];
   $('plans').innerHTML = plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
     [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')],
-      ['Kelly ½', x.kelly ? (x.kelly.pct ? x.kelly.pct.toFixed(1).replace('.', ',') + ' % kapitálu' : 'bez edge – nevstupovat') : 'málo dat']]
+      [kLbl, x.kelly ? (x.kelly.pct ? x.kelly.pct.toFixed(1).replace('.', ',') + ' % kapitálu' : 'bez edge – nevstupovat') : 'málo dat']]
       .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl>' + (x.kelly ? '<p class="note" style="margin:6px 0 0">Kelly z: ' + esc(x.kelly.src) + '</p>' : '') + '<div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
   store.set('pythia.cap', $('cap').value); store.set('pythia.risk', $('risk').value);
 }
@@ -173,6 +174,26 @@ function renderScore() {
   $('ps-parts').innerHTML = PS.parts.map(p => '<li><span>' + esc(p.text) + '</span><b class="' + (p.pts >= 0 ? 'up' : 'dn') + '">' + (p.pts >= 0 ? '+' : '') + (Math.round(p.pts * 10) / 10).toString().replace('.', ',') + '</b></li>').join('');
 }
 
+/* ---------- deriváty ---------- */
+function renderDeriv() {
+  if (!DV) { $('dv').innerHTML = '<li class="note">' + (live ? 'Data z Binance Futures se nepodařilo načíst.' : 'V náhledu nedostupné – běží jen na živém webu.') + '</li>'; return; }
+  const out = [], f8 = r => (r * 100).toFixed(4).replace('.', ',') + ' %', ann = r => (r * 3 * 365 * 100).toFixed(1).replace('.', ',') + ' % ročně';
+  if (DV.now) {
+    const r = DV.now.rate, st = r >= DERIV.fundHigh ? ' – přeplněné longy' : r <= DERIV.fundLow ? ' – přeplněné shorty' : ' – neutrální';
+    out.push(['Funding teď (8 h)', f8(r) + ' (' + ann(r) + ')' + st]);
+  }
+  const last21 = DV.fund.slice(-21);
+  if (last21.length) { const a = last21.reduce((x, y) => x + y.r, 0) / last21.length; out.push(['Funding Ø 7 dní', f8(a) + ' (' + ann(a) + ')']); }
+  if (DV.oi.length > 1) {
+    const o = DV.oi, v = o[o.length - 1].v, c7 = o.length > 7 ? v / o[o.length - 8].v - 1 : null, c30 = v / o[0].v - 1;
+    out.push(['Open interest', usd(v) + (c7 != null ? ' · 7 dní ' + pct(c7 * 100) : '') + ' · ' + o.length + ' dní ' + pct(c30 * 100)]);
+    const pc = daily.length > 7 ? price() / daily[daily.length - 8].close - 1 : 0;
+    if (c7 != null) out.push(['Výklad', c7 < -0.05 && pc < 0 ? 'Cena i OI klesají – páka odchází (likvidace longů / deleveraging).' : c7 > 0.05 && pc < 0 ? 'Cena klesá a OI roste – přibývají shorty, pozor na short squeeze.' : c7 > 0.05 && pc > 0 ? 'Cena i OI rostou – růst tlačí nová páka.' : 'OI bez výrazné změny.']);
+  }
+  if (DV.ls.length) { const x = DV.ls[DV.ls.length - 1].r; out.push(['Long/short účty', x.toFixed(2).replace('.', ',') + (x >= DERIV.lsHigh ? ' – přeplněné longy' : x <= DERIV.lsLow ? ' – přeplněné shorty' : '')]); }
+  $('dv').innerHTML = out.map(([a, b]) => '<li><span>' + a + '</span><b>' + esc(b) + '</b></li>').join('') + '<li class="note">OI a long/short Binance poskytuje jen za posledních 30 dní; funding za ~' + Math.round(DV.fund.length / 3) + ' dní.</li>';
+}
+
 /* ---------- vyhodnocení edge ---------- */
 const edgeCache = {};
 async function runEdge() {
@@ -181,7 +202,7 @@ async function runEdge() {
   try {
     let c = candles;
     if (live) { try { c = await fetchKlinesAll(t, EDGE.bars[t]); } catch (e) { c = candles; } }
-    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: sentEv });
+    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: [...sentEv, ...derEv] });
     edgeCache[t] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (t === tf) renderEdge();
   } catch (e) { $('edge-st').textContent = 'Výpočet selhal: ' + e.message; }
@@ -221,7 +242,7 @@ function countdown() {
   $('cd').textContent = (dd ? dd + ' d ' : '') + Math.floor(t / 3600) + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 }
 function renderAll() {
-  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv] });
+  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv, ...derEv] });
   enrichLevels();
   computeScore();
   header(); say(); events(); plan();
@@ -282,12 +303,14 @@ async function boot() {
   syncStatus({ state: 'off', msg: '', last: null, connected: sync.connected() });
   // ostatní timeframy pro Pythia skóre (na pozadí)
   Promise.all(['4h', '1w'].map(k => getTF(k).catch(() => null))).then(() => { computeScore(); plan(); });
-  // edge 1D na pozadí (pro Kellyho), jen při živých datech
-  if (live) fetchKlinesAll('1d', EDGE.bars['1d']).then(c => {
-    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: sentEv });
+  // deriváty (funding, OI, long/short) – pak přepočítat graf, a teprve potom edge 1D na pozadí (pro Kellyho)
+  if (live) fetchDeriv(DERIV.fundDays).then(d => { DV = d; derEv = derivEvents(d, DERIV); renderDeriv(); renderAll(); }).catch(() => renderDeriv())
+    .then(() => fetchKlinesAll('1d', EDGE.bars['1d'])).then(c => {
+    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: [...sentEv, ...derEv] });
     edgeCache['1d'] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (tf === '1d') renderEdge(); plan();
   }).catch(() => {});
+  if (!live) renderDeriv();
   sync.start(() => checkTrades());
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);

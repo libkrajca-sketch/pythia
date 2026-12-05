@@ -60,14 +60,19 @@ export const SCORE = {
   long: 60, short: 40, fgLow: 20, fgHigh: 80
 };
 
-// Kelly: f = W − (1 − W) / R; fraction = část Kellyho (½ = konzervativní), maxPct = strop rizika na obchod v %,
-// minTrades = od kolika uzavřených obchodů v deníku brát úspěšnost z deníku místo z edge
-export const KELLY = { fraction: 0.5, maxPct: 3, minTrades: 10 };
+// Kelly: f = W − (1 − W) / R; fraction = část Kellyho (0,25 = čtvrt-Kelly, konzervativní), maxPct = strop rizika na obchod v %,
+// minTrades = od kolika uzavřených obchodů v deníku brát úspěšnost z deníku místo z edge,
+// shrinkN = zmenšení důvěry u malých vzorků: úspěšnost se táhne k 50 % a zisk/ztráta k 1 váhou n / (n + shrinkN)
+export const KELLY = { fraction: 0.25, maxPct: 3, minTrades: 10, shrinkN: 20 };
+
+// Deriváty (Binance Futures): funding za 8 h jako zlomek (0.0005 = 0,05 %), skok OI za den, extrémy poměru long/short účtů,
+// fundDays = kolik dní historie fundingu stáhnout (pro graf a edge)
+export const DERIV = { fundHigh: 0.0005, fundLow: -0.0002, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
 
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 
-export const COL = { tech: '#5b9bff', fund: '#e8c06a', sent: '#4fd1c5' };
+export const COL = { tech: '#5b9bff', fund: '#e8c06a', sent: '#4fd1c5', der: '#c084fc' };
 
 const tOf = s => Date.parse(s + 'T00:00:00Z') / 1000;
 

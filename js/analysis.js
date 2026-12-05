@@ -160,6 +160,37 @@ export function analyze(c, opts) {
   return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };
 }
 
+// Události z derivátů (vrstva 'der'). d = { fund: [{t, r}], oi: [{t, v}], ls: [{t, r}] }, D = DERIV z configu.
+// Funding se zprůměruje po dnech (UTC). Kladný extrém = přeplněné longy (medvědí, kontra), záporný = přeplněné shorty (býčí).
+export function derivEvents(d, D) {
+  const ev = [], day = t => Math.floor(t / 86400) * 86400, pctf = r => (r * 100).toFixed(3).replace('.', ',') + ' %';
+  const byDay = new Map();
+  (d.fund || []).forEach(x => { const k = day(x.t), g = byDay.get(k) || { s: 0, n: 0 }; g.s += x.r; g.n++; byDay.set(k, g); });
+  let st = 0;
+  [...byDay.entries()].sort((a, b) => a[0] - b[0]).forEach(([t, g]) => {
+    const a = g.s / g.n, now = a >= D.fundHigh ? 1 : a <= D.fundLow ? -1 : 0;
+    if (now && now !== st) ev.push(now > 0
+      ? { t, layer: 'der', group: 'Extrémní funding +', dir: -1, imp: 3, short: 'Funding +', title: 'Extrémní kladný funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Longy platí shortům – trh je přeplněný longy, roste riziko výplachu dolů.' }
+      : { t, layer: 'der', group: 'Záporný funding', dir: 1, imp: 3, short: 'Funding −', title: 'Záporný funding (Ø ' + pctf(a) + ' / 8 h)', txt: 'Shorty platí longům – přeplněné shorty, roste riziko short squeeze.' });
+    st = now;
+  });
+  const oi = (d.oi || []).slice().sort((a, b) => a.t - b.t);
+  for (let i = 1; i < oi.length; i++) {
+    const ch = oi[i].v / oi[i - 1].v - 1;
+    if (ch >= D.oiJump) ev.push({ t: day(oi[i].t), layer: 'der', dir: 0, imp: 3, short: 'OI +' + Math.round(ch * 100) + ' %', title: 'Skok open interest (+' + Math.round(ch * 100) + ' % za den)', txt: 'Do trhu přitekla nová páka – pohyb může zesílit oběma směry.' });
+    if (ch <= -D.oiJump) ev.push({ t: day(oi[i].t), layer: 'der', dir: 0, imp: 3, short: 'OI ' + Math.round(ch * 100) + ' %', title: 'Propad open interest (' + Math.round(ch * 100) + ' % za den)', txt: 'Pozice se zavíraly nebo likvidovaly – páka z trhu odešla.' });
+  }
+  let ls0 = 0;
+  (d.ls || []).slice().sort((a, b) => a.t - b.t).forEach(x => {
+    const now = x.r >= D.lsHigh ? 1 : x.r <= D.lsLow ? -1 : 0;
+    if (now && now !== ls0) ev.push(now > 0
+      ? { t: day(x.t), layer: 'der', group: 'Přeplněné longy (L/S)', dir: -1, imp: 3, short: 'L/S ' + x.r.toFixed(2), title: 'Přeplněné longy – poměr long/short účtů ' + x.r.toFixed(2), txt: 'Většina účtů je long – kontra signál dolů.' }
+      : { t: day(x.t), layer: 'der', group: 'Přeplněné shorty (L/S)', dir: 1, imp: 3, short: 'L/S ' + x.r.toFixed(2), title: 'Přeplněné shorty – poměr long/short účtů ' + x.r.toFixed(2), txt: 'Většina účtů je short – kontra signál nahoru.' });
+    ls0 = now;
+  });
+  return ev;
+}
+
 // Vyhodnocení edge: pro každou skupinu signálů výnos ve směru signálu po H svíčkách (od close signální svíčky),
 // úspěšnost (výnos > 0) a srovnání s náhodnou svíčkou (průměrný výnos všech svíček ve stejném směru).
 // hz = horizonty v počtu svíček, např. [1, 3, 7, 30]

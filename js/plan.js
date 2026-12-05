@@ -23,9 +23,11 @@ export function computePlan(A, candles, cap, riskPct, bias = null) {
   return { plans, pick, bull, noLevelAbove: !above.length, noLevelBelow: !below.length };
 }
 
-// Kellyho riziko v % kapitálu. W = pravděpodobnost výhry, R = poměr zisk/ztráta (R:R). Vrací 0, když edge chybí.
-export function kellyPct(W, R, K) {
+// Kellyho riziko v % kapitálu (po zmenšení u malých vzorků). W = pravděpodobnost výhry, R = poměr zisk/ztráta (R:R). Vrací 0, když edge chybí.
+// n = počet výskytů (malý vzorek → W se táhne k 50 % a R k 1)
+export function kellyPct(W, R, K, n) {
   if (!(W > 0) || !(R > 0)) return 0;
+  if (n != null) { const w = n / (n + K.shrinkN); W = 0.5 + (W - 0.5) * w; R = 1 + (R - 1) * w; }
   const f = W - (1 - W) / R;
   return Math.max(0, Math.min(K.maxPct, f * K.fraction * 100));
 }

@@ -3,7 +3,7 @@
    PICTURE: velký denní svíčkový graf se značkami a úrovněmi
    COLOUR and TYPE: hluboká noc #0b0f17, bitcoin oranžová jako akcent, zelená/červená jen pro long/short; Manrope, tabulková čísla
    LAYOUT: hlavička s cenou, graf přes celou šířku, pod ním komentář, plánovač obchodu a seznam událostí */
-:root{color-scheme:dark;--bg:#0b0f17;--panel:#121826;--line:#232c3d;--ink:#e8ecf3;--mute:#8d97aa;--btc:#f7931a;--up:#22c55e;--dn:#ef4444;--tech:#5b9bff;--fund:#e8c06a;--sent:#4fd1c5}
+:root{color-scheme:dark;--der:#c084fc;--bg:#0b0f17;--panel:#121826;--line:#232c3d;--ink:#e8ecf3;--mute:#8d97aa;--btc:#f7931a;--up:#22c55e;--dn:#ef4444;--tech:#5b9bff;--fund:#e8c06a;--sent:#4fd1c5}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 .band{padding:16px max(4vw,14px)}
@@ -116,6 +116,7 @@ button,input,select{font:inherit;color:inherit}
 .light.up{color:var(--up);border-color:var(--up)}.light.dn{color:var(--dn);border-color:var(--dn)}
 .psparts{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;font-size:14px}
 .psparts li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.dv li b{text-align:right;font-weight:600}
 .mini{min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:#1a2232;cursor:pointer;font-size:13px;font-weight:600}
 .mini[aria-pressed=false]{color:var(--mute)}
 /* --- Barva ceny a kompaktní mobilní hlavička --- */
