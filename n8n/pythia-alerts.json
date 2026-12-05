@@ -1,0 +1,89 @@
+{
+  "name": "Pythia – upozornění",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "name": "Každých 15 minut",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a1b2c3d4-0001-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "// PYTHIA – hlídač (vygenerováno z js/analysis.js, needitovat ručně)\n\nconst _nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });\nconst usd = v => _nf.format(v) + ' $';\nconst dotyk = n => n + (n >= 5 ? ' dotyků' : ' dotyky');\n\nconst sma = (a, n) => a.map((_, i) => { if (i < n - 1) return null; let s = 0; for (let j = i - n + 1; j <= i; j++) s += a[j]; return s / n; });\nfunction atrf(c, n) {\n  const tr = c.map((x, i) => i ? Math.max(x.high - x.low, Math.abs(x.high - c[i - 1].close), Math.abs(x.low - c[i - 1].close)) : x.high - x.low);\n  return sma(tr, n);\n}\nconst mx = a => Math.max(...a), mn = a => Math.min(...a);\nconst avgV = (V, j) => { const a = V.slice(Math.max(0, j - 20), j); return a.reduce((x, y) => x + y, 0) / (a.length || 1); };\nfunction fit(idx, arr) {\n  const n = idx.length, mxx = idx.reduce((a, b) => a + b, 0) / n, my = idx.reduce((a, i) => a + arr[i], 0) / n;\n  let num = 0, den = 0; idx.forEach(i => { num += (i - mxx) * (arr[i] - my); den += (i - mxx) * (i - mxx); });\n  const m = den ? num / den : 0; return { m, at: x => my + m * (x - mxx) };\n}\n\n// Sentiment z denních svíček a Fear & Greed (mapa čas -> hodnota)\nfunction sentEvents(d, fg) {\n  const ev = [], ts = d.map(x => x.time);\n  for (let i = 8; i < d.length - 1; i++) {\n    const v = fg[ts[i]]; if (v == null) continue;\n    const p = ts.slice(i - 7, i).map(t => fg[t]).filter(x => x != null); if (p.length < 5) continue;\n    if (v <= 15 && p.every(x => x > 15)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Strach ' + v, title: 'Extrémní strach (F&G ' + v + ')', txt: 'Trh je v panice, sleduj reakci na podporách.' });\n    if (v >= 85 && p.every(x => x < 85)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Chamtivost ' + v, title: 'Extrémní chamtivost (F&G ' + v + ')', txt: 'Trh je přehřátý, roste riziko korekce.' });\n    const w = fg[ts[i - 7]];\n    if (w != null && Math.abs(v - w) >= 25 && !ev.some(e => Math.abs(e.t - ts[i]) < 86400 * 10)) ev.push({ t: ts[i], layer: 'sent', dir: v > w ? 1 : -1, imp: 3, short: 'Otočka', title: 'Otočka sentimentu za 7 dní (' + w + ' → ' + v + ')', txt: 'Nálada trhu se rychle změnila.' });\n  }\n  return ev;\n}\n\n// Hlavní analýza svíček jednoho timeframe.\n// opts: { par: PAR[tf], dur: DUR[tf], ext: [fundament + sentiment události] }\nfunction analyze(c, opts) {\n  const P = opts.par, n = c.length, H = c.map(x => x.high), L = c.map(x => x.low), C = c.map(x => x.close), V = c.map(x => x.volume), last = n - 2;\n  const m50 = sma(C, 50), m200 = sma(C, 200), atr = atrf(c, 14), ev = [], pats = [];\n  const add = (i, o) => { if (i >= 0 && i < n) ev.push({ i, t: c[i].time, layer: 'tech', ...o }); };\n  const volOk = j => V[j] > avgV(V, j) * 1.3;\n\n  // MA cross\n  for (let i = 201; i <= last; i++) {\n    if (m200[i - 1] == null) continue;\n    const a = m50[i - 1] - m200[i - 1], b = m50[i] - m200[i];\n    if (a <= 0 && b > 0) add(i, { kind: 'cross', dir: 1, imp: 5, short: 'Golden cross', title: 'Golden cross – MA50 protla MA200 nahoru', txt: 'Trend se otáčí nahoru.' });\n    if (a >= 0 && b < 0) add(i, { kind: 'cross', dir: -1, imp: 5, short: 'Death cross', title: 'Death cross – MA50 protla MA200 dolů', txt: 'Trend se otáčí dolů.' });\n  }\n  // Průlom / průraz 60 svíček\n  let lu = -99, ld = -99;\n  for (let i = 61; i <= last; i++) {\n    const hi = mx(H.slice(i - 60, i)), lo = mn(L.slice(i - 60, i));\n    if (C[i] > hi && C[i - 1] <= hi && i - lu > 10) { lu = i; add(i, { kind: 'breakout', dir: 1, imp: 4, short: 'Průlom', title: 'Průlom nad maximum 60 svíček', txt: 'Close ' + usd(C[i]) + ' nad ' + usd(hi) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }\n    if (C[i] < lo && C[i - 1] >= lo && i - ld > 10) { ld = i; add(i, { kind: 'breakout', dir: -1, imp: 4, short: 'Průraz', title: 'Průraz pod minimum 60 svíček', txt: 'Close ' + usd(C[i]) + ' pod ' + usd(lo) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }\n  }\n  // Konsolidace -> break\n  let lr = -99;\n  for (let i = 22; i <= last; i++) {\n    if (i - lr < 25) continue;\n    const rh = mx(H.slice(i - 20, i)), rl = mn(L.slice(i - 20, i));\n    if ((rh - rl) / rl > P.rng) continue;\n    const up = C[i] > rh * 1.003, dn = C[i] < rl * 0.997;\n    if (!up && !dn) continue;\n    lr = i; const strong = volOk(i);\n    const txt = 'Pásmo ' + usd(rl) + ' – ' + usd(rh) + ' (20 svíček). Close ' + usd(C[i]) + (up ? ' nad horní' : ' pod dolní') + ' hranou' + (strong ? ', potvrzeno objemem.' : '.');\n    add(i, { kind: 'pattern', strong, dir: up ? 1 : -1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + (up ? 'Break ↑' : 'Break ↓'), title: 'Konsolidace a následný break ' + (up ? 'nahoru' : 'dolů'), txt });\n    pats.push({ strong, dir: up ? 1 : -1, segs: [[i - 20, rh, i, rh, 0], [i - 20, rl, i, rl, 0]] });\n  }\n  // Pivoty\n  const k = 5, ph = [], pl = [];\n  for (let i = k; i < n - 1 - k; i++) {\n    if (H[i] === mx(H.slice(i - k, i + k + 1))) ph.push(i);\n    if (L[i] === mn(L.slice(i - k, i + k + 1))) pl.push(i);\n  }\n  // Dvojitý vrchol / dno\n  const used = new Set();\n  const dbl = (Pv, top) => {\n    for (let x = 0; x < Pv.length; x++) for (let y = x + 1; y < Pv.length; y++) {\n      const a = Pv[x], b = Pv[y]; if (b - a < 8 || b - a > 60 || used.has(a) || used.has(b)) continue;\n      const pa = top ? H[a] : L[a], pb = top ? H[b] : L[b]; if (Math.abs(pb - pa) / pa > 0.02) continue;\n      const neck = top ? mn(L.slice(a, b + 1)) : mx(H.slice(a, b + 1)), depth = Math.abs(pa - neck) / pa;\n      if (depth < P.neck) continue;\n      for (let j = b + 1; j <= Math.min(b + 30, last); j++) {\n        if (top ? C[j] < neck : C[j] > neck) {\n          used.add(a); used.add(b);\n          const nm = top ? 'Dvojitý vrchol' : 'Dvojité dno', strong = volOk(j) || depth > P.neck * 1.6;\n          add(a, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V1' : 'D1', title: nm + ' – první test', txt: 'Úroveň ' + usd(pa) + '.' });\n          add(b, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V2' : 'D2', title: nm + ' – druhý test', txt: 'Úroveň ' + usd(pb) + ', neckline ' + usd(neck) + '.' });\n          add(j, { kind: 'pattern', strong, dir: top ? -1 : 1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + nm, title: nm + ' a následný break', txt: 'Close ' + usd(C[j]) + (top ? ' pod' : ' nad') + ' neckline ' + usd(neck) + '. Cíl podle výšky formace: ' + usd(top ? neck - (pa - neck) : neck + (neck - pa)) + '.' });\n          pats.push({ strong, dir: top ? -1 : 1, segs: [[a, pa, b, pb, 0], [a, neck, j, neck, 1]] });\n          break;\n        }\n      }\n    }\n  };\n  dbl(ph, true); dbl(pl, false);\n  // Trojúhelníky a klíny\n  let busy = -1;\n  for (let h = 2; h < ph.length; h++) {\n    const hs = ph.slice(h - 2, h + 1), s = hs[0], e = hs[2];\n    if (e - s < 10 || e - s > 90 || s <= busy) continue;\n    const ls = pl.filter(i => i >= s - 3 && i <= e + 3).slice(-3);\n    if (ls.length < 2) continue;\n    const U = fit(hs, H), D = fit(ls, L);\n    if (hs.some(i => Math.abs(H[i] - U.at(i)) / H[i] > P.fit) || ls.some(i => Math.abs(L[i] - D.at(i)) / L[i] > P.fit)) continue;\n    const st = Math.min(s, ls[0]), en = Math.max(e, ls[ls.length - 1]), w0 = U.at(st) - D.at(st), w1 = U.at(en) - D.at(en);\n    if (!(w0 > 0 && w1 > 0 && w1 < w0 * 0.75)) continue;\n    const su = U.m / C[en], sd = D.m / C[en], fl = x => Math.abs(x) < P.flat;\n    let type, bias;\n    if (fl(su) && sd > 0) { type = 'Vzestupný trojúhelník'; bias = 1; }\n    else if (su < 0 && fl(sd)) { type = 'Sestupný trojúhelník'; bias = -1; }\n    else if (su < 0 && sd > 0) { type = 'Symetrický trojúhelník'; bias = 0; }\n    else if (su > 0 && sd > 0) { type = 'Rostoucí klín'; bias = -1; }\n    else if (su < 0 && sd < 0) { type = 'Klesající klín'; bias = 1; }\n    else continue;\n    let j = -1, dir = 0;\n    for (let q = en + 1; q <= Math.min(en + 25, last); q++) {\n      if (U.at(q) <= D.at(q)) break;\n      if (C[q] > U.at(q) * 1.003) { j = q; dir = 1; break; }\n      if (C[q] < D.at(q) * 0.997) { j = q; dir = -1; break; }\n    }\n    const touches = hs.length + ls.length;\n    if (j < 0) {\n      if (en >= last - 15 && U.at(last) > D.at(last)) {\n        pats.push({ strong: true, forming: true, dir: 0, upper: U.at(n - 1), lower: D.at(n - 1), segs: [[st, U.at(st), n - 1, U.at(n - 1), 0], [st, D.at(st), n - 1, D.at(n - 1), 0]] });\n        add(en, { kind: 'forming', dir: 0, imp: 4, short: 'Tvoří se: ' + type, title: type + ' – tvoří se', txt: 'Horní hrana teď ~' + usd(U.at(n - 1)) + ', dolní ~' + usd(D.at(n - 1)) + '. Čekej na close mimo formaci.', upper: U.at(n - 1), lower: D.at(n - 1) });\n        busy = en;\n      }\n      continue;\n    }\n    const strong = (volOk(j) ? 1 : 0) + (touches >= 5 ? 1 : 0) + (bias === dir ? 1 : 0) >= 2;\n    add(j, { kind: 'pattern', strong, dir, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + type, title: type + ' a break ' + (dir > 0 ? 'nahoru' : 'dolů'), txt: touches + ' dotyků hran' + (volOk(j) ? ', break s vysokým objemem' : '') + (bias && bias !== dir ? ', break proti typickému směru' : '') + '.' });\n    pats.push({ strong, dir, segs: [[st, U.at(st), j, U.at(j), 0], [st, D.at(st), j, D.at(j), 0]] });\n    busy = j;\n  }\n\n  // Důležité úrovně (shluky pivotů za posledních 365 svíček)\n  const from = Math.max(0, n - 365), pts = [...ph, ...pl].filter(i => i >= from).map(i => ph.includes(i) ? H[i] : L[i]).sort((a, b) => a - b), lv = [];\n  for (const p of pts) { const g = lv[lv.length - 1]; if (g && Math.abs(p - g.p) / g.p < P.cl) { g.s += p; g.n++; g.p = g.s / g.n; } else lv.push({ p, s: p, n: 1 }); }\n  const levels = lv.filter(l => l.n >= 2).map(l => ({ p: l.p, n: l.n }));\n\n  // Externí události (fundament, sentiment) do svíček timeframe\n  (opts.ext || []).forEach(e => {\n    if (e.t < c[0].time || e.t > c[n - 1].time + opts.dur) return;\n    let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c[m].time <= e.t) lo = m; else hi = m - 1; }\n    ev.push({ ...e, i: lo, t: c[lo].time, ot: e.t });\n  });\n\n  const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });\n  pats.forEach(p => p.segs = p.segs.map(([a, va, b, vb, dash]) => ({ t1: c[a].time, v1: va, t2: c[b].time, v2: vb, dash })));\n  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };\n}\n\n// Nejbližší úrovně nad a pod cenou\nfunction nearLevels(A, p) {\n  return {\n    p,\n    above: A.levels.filter(l => l.p > p).sort((a, b) => a.p - b.p),\n    below: A.levels.filter(l => l.p < p).sort((a, b) => b.p - a.p)\n  };\n}\n\nconst PAR = {\"4h\":{\"cl\":0.01,\"rng\":0.05,\"neck\":0.03,\"flat\":0.0004,\"fit\":0.012,\"view\":150},\"1d\":{\"cl\":0.018,\"rng\":0.09,\"neck\":0.05,\"flat\":0.0008,\"fit\":0.02,\"view\":300},\"1w\":{\"cl\":0.03,\"rng\":0.18,\"neck\":0.1,\"flat\":0.003,\"fit\":0.04,\"view\":260}};\nconst DUR = {\"4h\":14400,\"1d\":86400,\"1w\":604800};\nconst TFS = ['4h', '1d'];          // které timeframy hlídat\nconst MIN_IMP = 4;                 // minimální důležitost signálu\nconst LEVEL_MIN_TOUCHES = 3;       // úroveň musí mít aspoň tolik dotyků\n\nconst kl = k => k.map(x => ({ time: x[0] / 1000, open: +x[1], high: +x[2], low: +x[3], close: +x[4], volume: +x[5] }));\nconst get = async tf => kl(await this.helpers.httpRequest({ url: 'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=' + tf + '&limit=1000', json: true }));\n\nconst S = $getWorkflowStaticData('global');\nS.seen = S.seen || {}; S.last = S.last || {};\nconst first = !S.primed, now = Date.now() / 1000, out = [];\nconst push = (key, tf, title, txt, price) => {\n  if (S.seen[key]) return;\n  S.seen[key] = now;\n  if (!first) out.push({ json: { text: '<b>Pythia · ' + tf.toUpperCase() + '</b>\\n<b>' + title + '</b>\\n' + (txt || '') + '\\nCena: ' + usd(price) } });\n};\n\nfor (const tf of TFS) {\n  const c = await get(tf), A = analyze(c, { par: PAR[tf], dur: DUR[tf], ext: [] }), price = c[c.length - 1].close;\n  A.ev.filter(e => e.t >= now - DUR[tf] * 3 && (e.imp >= MIN_IMP || e.kind === 'forming'))\n      .forEach(e => push(tf + ':' + e.t + ':' + e.title, tf, e.title, e.txt, price));\n  const prev = S.last[tf];\n  if (prev != null) A.levels.filter(l => l.n >= LEVEL_MIN_TOUCHES).forEach(l => {\n    if (prev < l.p && price >= l.p) push(tf + ':up:' + Math.round(l.p) + ':' + Math.floor(now / 86400), tf, 'Průraz nad úroveň ' + usd(l.p), 'Úroveň s ' + dotyk(l.n) + '.', price);\n    if (prev > l.p && price <= l.p) push(tf + ':dn:' + Math.round(l.p) + ':' + Math.floor(now / 86400), tf, 'Pád pod úroveň ' + usd(l.p), 'Úroveň s ' + dotyk(l.n) + '.', price);\n  });\n  S.last[tf] = price;\n}\nfor (const k in S.seen) if (S.seen[k] < now - 86400 * 45) delete S.seen[k];\nS.primed = true;\nreturn out;\n"
+      },
+      "name": "Pythia analýza",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "id": "a1b2c3d4-0002-4000-8000-000000000002"
+    },
+    {
+      "parameters": {
+        "chatId": "SEM_DEJ_SVOJE_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        0
+      ],
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Každých 15 minut": {
+      "main": [
+        [
+          {
+            "node": "Pythia analýza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pythia analýza": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

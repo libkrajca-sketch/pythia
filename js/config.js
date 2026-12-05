@@ -1,0 +1,41 @@
+// Pythia – konfigurace. Všechno, co se bude ladit, je tady.
+
+export const APP = { name: 'Pythia', tagline: 'Věštírna pro Bitcoin', symbol: 'BTCUSDT' };
+
+export const DUR = { '4h': 14400, '1d': 86400, '1w': 604800 };
+export const LBL = { '4h': '4H', '1d': '1D', '1w': '1W' };
+
+// Parametry detekce podle timeframe
+// cl = tolerance shlukování úrovní, rng = max šířka konsolidace, neck = min hloubka dvojitého vrcholu/dna,
+// flat = sklon „ploché“ hrany za svíčku, fit = max odchylka bodu od proložené hrany, view = počet svíček na obrazovce
+export const PAR = {
+  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150 },
+  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300 },
+  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260 }
+};
+
+// Plán obchodu (doladíme)
+export const PLAN = { minRR: 1.5, zone: 0.015, slAtr: 0.6, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+
+// Upozornění – výchozí nastavení
+export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
+
+export const COL = { tech: '#5b9bff', fund: '#e8c06a', sent: '#4fd1c5' };
+
+const tOf = s => Date.parse(s + 'T00:00:00Z') / 1000;
+
+// Ověřitelné fundamentální události. Ve fázi 2 je bude doplňovat n8n + Claude.
+export const FUND = [
+  { d: '2024-04-20', dir: 1, imp: 4, short: 'Halving', title: 'Halving – odměna za blok klesla na 3,125 BTC', txt: 'Nabídka nových BTC se snížila na polovinu.' },
+  { d: '2024-11-05', dir: 0, imp: 4, short: 'Volby USA', title: 'Prezidentské volby v USA', txt: 'Velká makro a regulační událost pro krypto.' },
+  { d: '2024-12-30', dir: 0, imp: 3, short: 'MiCA', title: 'MiCA v EU plně účinná', txt: 'Jednotná pravidla pro poskytovatele kryptoslužeb v EU.' },
+  { d: '2025-03-06', dir: 1, imp: 4, short: 'BTC rezerva', title: 'Výnos o Strategické bitcoinové rezervě USA', txt: 'Vláda USA drží zabavené BTC jako rezervu.' },
+  { d: '2025-07-18', dir: 1, imp: 4, short: 'GENIUS Act', title: 'Podepsán zákon GENIUS Act (stablecoiny)', txt: 'První federální rámec pro stablecoiny v USA.' },
+  { d: '2026-09-15', dir: -1, imp: 5, short: 'CLARITY ✗', title: 'Senát USA zablokoval CLARITY Act (49:50)', txt: 'Zákon o struktuře kryptotrhu neprošel, BTC spadl k ~76 000 $.', url: 'https://www.bit.com/knowledge-hub/regulation-compliance' },
+  { d: '2026-09-16', dir: 1, imp: 3, short: 'Rezerva', title: 'Výbor Sněmovny posunul zákon o BTC rezervě', txt: 'Návrh zákona o strategické rezervě postoupil dál.', url: 'https://www.gibsondunn.com/wp-content/uploads/2026/11/digital-assets-recent-updates-september-and-october-2026.pdf' }
+].map(f => ({ ...f, t: tOf(f.d), layer: 'fund' }));
+
+export const NEXT = [
+  'GENIUS Act (stablecoiny) nabývá účinnosti nejpozději ~18. 1. 2027 – 18 měsíců od podpisu, nebo dřív po schválení prováděcích pravidel.',
+  'CLARITY Act: po zablokování v Senátu (15. 9. 2026) leží regulace trhu na SEC – sleduj její pravidla pro kryptoaktiva.'
+];

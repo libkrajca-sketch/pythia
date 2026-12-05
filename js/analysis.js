@@ -1,0 +1,163 @@
+// Pythia – analýza. Čisté funkce bez DOM a bez importů:
+// stejný kód běží v appce i v n8n (tools/build-n8n.mjs ho vloží do Code nodu).
+// @n8n-start
+const _nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
+const usd = v => _nf.format(v) + ' $';
+export const dotyk = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
+
+export const sma = (a, n) => a.map((_, i) => { if (i < n - 1) return null; let s = 0; for (let j = i - n + 1; j <= i; j++) s += a[j]; return s / n; });
+export function atrf(c, n) {
+  const tr = c.map((x, i) => i ? Math.max(x.high - x.low, Math.abs(x.high - c[i - 1].close), Math.abs(x.low - c[i - 1].close)) : x.high - x.low);
+  return sma(tr, n);
+}
+const mx = a => Math.max(...a), mn = a => Math.min(...a);
+const avgV = (V, j) => { const a = V.slice(Math.max(0, j - 20), j); return a.reduce((x, y) => x + y, 0) / (a.length || 1); };
+function fit(idx, arr) {
+  const n = idx.length, mxx = idx.reduce((a, b) => a + b, 0) / n, my = idx.reduce((a, i) => a + arr[i], 0) / n;
+  let num = 0, den = 0; idx.forEach(i => { num += (i - mxx) * (arr[i] - my); den += (i - mxx) * (i - mxx); });
+  const m = den ? num / den : 0; return { m, at: x => my + m * (x - mxx) };
+}
+
+// Sentiment z denních svíček a Fear & Greed (mapa čas -> hodnota)
+export function sentEvents(d, fg) {
+  const ev = [], ts = d.map(x => x.time);
+  for (let i = 8; i < d.length - 1; i++) {
+    const v = fg[ts[i]]; if (v == null) continue;
+    const p = ts.slice(i - 7, i).map(t => fg[t]).filter(x => x != null); if (p.length < 5) continue;
+    if (v <= 15 && p.every(x => x > 15)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Strach ' + v, title: 'Extrémní strach (F&G ' + v + ')', txt: 'Trh je v panice, sleduj reakci na podporách.' });
+    if (v >= 85 && p.every(x => x < 85)) ev.push({ t: ts[i], layer: 'sent', dir: 0, imp: 3, short: 'Chamtivost ' + v, title: 'Extrémní chamtivost (F&G ' + v + ')', txt: 'Trh je přehřátý, roste riziko korekce.' });
+    const w = fg[ts[i - 7]];
+    if (w != null && Math.abs(v - w) >= 25 && !ev.some(e => Math.abs(e.t - ts[i]) < 86400 * 10)) ev.push({ t: ts[i], layer: 'sent', dir: v > w ? 1 : -1, imp: 3, short: 'Otočka', title: 'Otočka sentimentu za 7 dní (' + w + ' → ' + v + ')', txt: 'Nálada trhu se rychle změnila.' });
+  }
+  return ev;
+}
+
+// Hlavní analýza svíček jednoho timeframe.
+// opts: { par: PAR[tf], dur: DUR[tf], ext: [fundament + sentiment události] }
+export function analyze(c, opts) {
+  const P = opts.par, n = c.length, H = c.map(x => x.high), L = c.map(x => x.low), C = c.map(x => x.close), V = c.map(x => x.volume), last = n - 2;
+  const m50 = sma(C, 50), m200 = sma(C, 200), atr = atrf(c, 14), ev = [], pats = [];
+  const add = (i, o) => { if (i >= 0 && i < n) ev.push({ i, t: c[i].time, layer: 'tech', ...o }); };
+  const volOk = j => V[j] > avgV(V, j) * 1.3;
+
+  // MA cross
+  for (let i = 201; i <= last; i++) {
+    if (m200[i - 1] == null) continue;
+    const a = m50[i - 1] - m200[i - 1], b = m50[i] - m200[i];
+    if (a <= 0 && b > 0) add(i, { kind: 'cross', dir: 1, imp: 5, short: 'Golden cross', title: 'Golden cross – MA50 protla MA200 nahoru', txt: 'Trend se otáčí nahoru.' });
+    if (a >= 0 && b < 0) add(i, { kind: 'cross', dir: -1, imp: 5, short: 'Death cross', title: 'Death cross – MA50 protla MA200 dolů', txt: 'Trend se otáčí dolů.' });
+  }
+  // Průlom / průraz 60 svíček
+  let lu = -99, ld = -99;
+  for (let i = 61; i <= last; i++) {
+    const hi = mx(H.slice(i - 60, i)), lo = mn(L.slice(i - 60, i));
+    if (C[i] > hi && C[i - 1] <= hi && i - lu > 10) { lu = i; add(i, { kind: 'breakout', dir: 1, imp: 4, short: 'Průlom', title: 'Průlom nad maximum 60 svíček', txt: 'Close ' + usd(C[i]) + ' nad ' + usd(hi) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
+    if (C[i] < lo && C[i - 1] >= lo && i - ld > 10) { ld = i; add(i, { kind: 'breakout', dir: -1, imp: 4, short: 'Průraz', title: 'Průraz pod minimum 60 svíček', txt: 'Close ' + usd(C[i]) + ' pod ' + usd(lo) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
+  }
+  // Konsolidace -> break
+  let lr = -99;
+  for (let i = 22; i <= last; i++) {
+    if (i - lr < 25) continue;
+    const rh = mx(H.slice(i - 20, i)), rl = mn(L.slice(i - 20, i));
+    if ((rh - rl) / rl > P.rng) continue;
+    const up = C[i] > rh * 1.003, dn = C[i] < rl * 0.997;
+    if (!up && !dn) continue;
+    lr = i; const strong = volOk(i);
+    const txt = 'Pásmo ' + usd(rl) + ' – ' + usd(rh) + ' (20 svíček). Close ' + usd(C[i]) + (up ? ' nad horní' : ' pod dolní') + ' hranou' + (strong ? ', potvrzeno objemem.' : '.');
+    add(i, { kind: 'pattern', strong, dir: up ? 1 : -1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + (up ? 'Break ↑' : 'Break ↓'), title: 'Konsolidace a následný break ' + (up ? 'nahoru' : 'dolů'), txt });
+    pats.push({ strong, dir: up ? 1 : -1, segs: [[i - 20, rh, i, rh, 0], [i - 20, rl, i, rl, 0]] });
+  }
+  // Pivoty
+  const k = 5, ph = [], pl = [];
+  for (let i = k; i < n - 1 - k; i++) {
+    if (H[i] === mx(H.slice(i - k, i + k + 1))) ph.push(i);
+    if (L[i] === mn(L.slice(i - k, i + k + 1))) pl.push(i);
+  }
+  // Dvojitý vrchol / dno
+  const used = new Set();
+  const dbl = (Pv, top) => {
+    for (let x = 0; x < Pv.length; x++) for (let y = x + 1; y < Pv.length; y++) {
+      const a = Pv[x], b = Pv[y]; if (b - a < 8 || b - a > 60 || used.has(a) || used.has(b)) continue;
+      const pa = top ? H[a] : L[a], pb = top ? H[b] : L[b]; if (Math.abs(pb - pa) / pa > 0.02) continue;
+      const neck = top ? mn(L.slice(a, b + 1)) : mx(H.slice(a, b + 1)), depth = Math.abs(pa - neck) / pa;
+      if (depth < P.neck) continue;
+      for (let j = b + 1; j <= Math.min(b + 30, last); j++) {
+        if (top ? C[j] < neck : C[j] > neck) {
+          used.add(a); used.add(b);
+          const nm = top ? 'Dvojitý vrchol' : 'Dvojité dno', strong = volOk(j) || depth > P.neck * 1.6;
+          add(a, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V1' : 'D1', title: nm + ' – první test', txt: 'Úroveň ' + usd(pa) + '.' });
+          add(b, { kind: 'pivot', dir: 0, imp: 2, short: top ? 'V2' : 'D2', title: nm + ' – druhý test', txt: 'Úroveň ' + usd(pb) + ', neckline ' + usd(neck) + '.' });
+          add(j, { kind: 'pattern', strong, dir: top ? -1 : 1, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + nm, title: nm + ' a následný break', txt: 'Close ' + usd(C[j]) + (top ? ' pod' : ' nad') + ' neckline ' + usd(neck) + '. Cíl podle výšky formace: ' + usd(top ? neck - (pa - neck) : neck + (neck - pa)) + '.' });
+          pats.push({ strong, dir: top ? -1 : 1, segs: [[a, pa, b, pb, 0], [a, neck, j, neck, 1]] });
+          break;
+        }
+      }
+    }
+  };
+  dbl(ph, true); dbl(pl, false);
+  // Trojúhelníky a klíny
+  let busy = -1;
+  for (let h = 2; h < ph.length; h++) {
+    const hs = ph.slice(h - 2, h + 1), s = hs[0], e = hs[2];
+    if (e - s < 10 || e - s > 90 || s <= busy) continue;
+    const ls = pl.filter(i => i >= s - 3 && i <= e + 3).slice(-3);
+    if (ls.length < 2) continue;
+    const U = fit(hs, H), D = fit(ls, L);
+    if (hs.some(i => Math.abs(H[i] - U.at(i)) / H[i] > P.fit) || ls.some(i => Math.abs(L[i] - D.at(i)) / L[i] > P.fit)) continue;
+    const st = Math.min(s, ls[0]), en = Math.max(e, ls[ls.length - 1]), w0 = U.at(st) - D.at(st), w1 = U.at(en) - D.at(en);
+    if (!(w0 > 0 && w1 > 0 && w1 < w0 * 0.75)) continue;
+    const su = U.m / C[en], sd = D.m / C[en], fl = x => Math.abs(x) < P.flat;
+    let type, bias;
+    if (fl(su) && sd > 0) { type = 'Vzestupný trojúhelník'; bias = 1; }
+    else if (su < 0 && fl(sd)) { type = 'Sestupný trojúhelník'; bias = -1; }
+    else if (su < 0 && sd > 0) { type = 'Symetrický trojúhelník'; bias = 0; }
+    else if (su > 0 && sd > 0) { type = 'Rostoucí klín'; bias = -1; }
+    else if (su < 0 && sd < 0) { type = 'Klesající klín'; bias = 1; }
+    else continue;
+    let j = -1, dir = 0;
+    for (let q = en + 1; q <= Math.min(en + 25, last); q++) {
+      if (U.at(q) <= D.at(q)) break;
+      if (C[q] > U.at(q) * 1.003) { j = q; dir = 1; break; }
+      if (C[q] < D.at(q) * 0.997) { j = q; dir = -1; break; }
+    }
+    const touches = hs.length + ls.length;
+    if (j < 0) {
+      if (en >= last - 15 && U.at(last) > D.at(last)) {
+        pats.push({ strong: true, forming: true, dir: 0, upper: U.at(n - 1), lower: D.at(n - 1), segs: [[st, U.at(st), n - 1, U.at(n - 1), 0], [st, D.at(st), n - 1, D.at(n - 1), 0]] });
+        add(en, { kind: 'forming', dir: 0, imp: 4, short: 'Tvoří se: ' + type, title: type + ' – tvoří se', txt: 'Horní hrana teď ~' + usd(U.at(n - 1)) + ', dolní ~' + usd(D.at(n - 1)) + '. Čekej na close mimo formaci.', upper: U.at(n - 1), lower: D.at(n - 1) });
+        busy = en;
+      }
+      continue;
+    }
+    const strong = (volOk(j) ? 1 : 0) + (touches >= 5 ? 1 : 0) + (bias === dir ? 1 : 0) >= 2;
+    add(j, { kind: 'pattern', strong, dir, imp: strong ? 5 : 4, short: (strong ? '★ ' : '') + type, title: type + ' a break ' + (dir > 0 ? 'nahoru' : 'dolů'), txt: touches + ' dotyků hran' + (volOk(j) ? ', break s vysokým objemem' : '') + (bias && bias !== dir ? ', break proti typickému směru' : '') + '.' });
+    pats.push({ strong, dir, segs: [[st, U.at(st), j, U.at(j), 0], [st, D.at(st), j, D.at(j), 0]] });
+    busy = j;
+  }
+
+  // Důležité úrovně (shluky pivotů za posledních 365 svíček)
+  const from = Math.max(0, n - 365), pts = [...ph, ...pl].filter(i => i >= from).map(i => ph.includes(i) ? H[i] : L[i]).sort((a, b) => a - b), lv = [];
+  for (const p of pts) { const g = lv[lv.length - 1]; if (g && Math.abs(p - g.p) / g.p < P.cl) { g.s += p; g.n++; g.p = g.s / g.n; } else lv.push({ p, s: p, n: 1 }); }
+  const levels = lv.filter(l => l.n >= 2).map(l => ({ p: l.p, n: l.n }));
+
+  // Externí události (fundament, sentiment) do svíček timeframe
+  (opts.ext || []).forEach(e => {
+    if (e.t < c[0].time || e.t > c[n - 1].time + opts.dur) return;
+    let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c[m].time <= e.t) lo = m; else hi = m - 1; }
+    ev.push({ ...e, i: lo, t: c[lo].time, ot: e.t });
+  });
+
+  const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });
+  pats.forEach(p => p.segs = p.segs.map(([a, va, b, vb, dash]) => ({ t1: c[a].time, v1: va, t2: c[b].time, v2: vb, dash })));
+  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };
+}
+
+// Nejbližší úrovně nad a pod cenou
+export function nearLevels(A, p) {
+  return {
+    p,
+    above: A.levels.filter(l => l.p > p).sort((a, b) => a.p - b.p),
+    below: A.levels.filter(l => l.p < p).sort((a, b) => b.p - a.p)
+  };
+}
+// @n8n-end
