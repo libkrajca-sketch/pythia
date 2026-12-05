@@ -37,7 +37,7 @@ export function createChartView(el) {
     lvLines.forEach(l => cs.removePriceLine(l)); lvLines = [];
     if (!show.lvl) return;
     const { above, below } = nearLevels(A, candles[candles.length - 1].close);
-    [...above.slice(0, 2), ...below.slice(0, 2)].forEach(l => lvLines.push(cs.createPriceLine({ price: l.p, color: 'rgba(247,147,26,.8)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Úroveň ' + l.n + '×' })));
+    [...above.slice(0, 2), ...below.slice(0, 2)].forEach(l => lvLines.push(cs.createPriceLine({ price: l.p, color: 'rgba(247,147,26,.8)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '' })));
   }
   function patterns() {
     patSeries.forEach(s => chart.removeSeries(s)); patSeries = [];
