@@ -458,6 +458,8 @@ export function mtfAt(X, i, M) {
     return { sig: { L, entry, sl, tp1: t1, tp2: trail && !M.exit.tp2 ? null : t2, trail, rr, kind, strat, risk: out.risk, how: lim != null ? 'limit' : 'market' } };
   };
   const notes = [];
+  // časové okno vstupu (UTC hodiny [od, do) zavřené vstupní svíčky), např. jen hlavní seance EU/US
+  if (M.h4.hours) { const hr = new Date(now * 1000).getUTCHours(), [h0, h1] = M.h4.hours; if (!(h0 <= h1 ? hr >= h0 && hr < h1 : hr >= h0 || hr < h1)) { out.h4 = { why: 'mimo obchodní hodiny (' + h0 + '–' + h1 + ' UTC)' }; return out; } }
   for (const s of out.sides) {
     const L = s > 0, from = Math.max(0, i - M.h4.pullBars + 1), seg = c4.slice(from, i + 1);
     let r;

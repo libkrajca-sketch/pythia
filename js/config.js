@@ -101,6 +101,7 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 // risk: násobek rizika – full (týden i den souhlasí v trendu), half (slabý trend / jeden TF bez směru; 0 = jen plné situace – od 6. 12. 2026,
 //    jediná varianta kladná i od 2023: PF 1,49), range (boční trh; 0 = vypnuto –
 //    backtest 2018–2026: −1,3 R za 36 obchodů, proto zatím jen čekat; 0.5 = zapnout návraty od hran pásma).
+// h4.hours = [od, do) UTC hodiny, kdy smí vzniknout vstupní signál (např. [7, 21] = EU + US seance); bez klíče = kdykoli.
 // h4.entry: 'confirm' = vstup po potvrzující svíčce (tržně), 'limit' = limitní příkaz u EMA[0] + touch, platí do další 4H svíčky
 //    (od 6. 12. 2026 'limit': backtest +47 R / PF 1,72 místo +35 R / 1,57, lepší v obou polovinách historie i ve walk-forward).
 // sides: 'long' = Short vypnutý (Short v backtestu Ø +0,04 R – zatím ponechán, rozhodnou paper výsledky).

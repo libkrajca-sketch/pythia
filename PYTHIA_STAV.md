@@ -103,6 +103,11 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 16:50 – úpravy Rychlé 1H (backtest 1H 2022–2026, půlky = do / od 7/2024):** dnes 35/rok PF 1,04 (0,89 / 1,15).
+EMA 50/200 PF 1,20 (0,84 / 1,47) · trailing 1 ATR 1,16 (0,98 / 1,27) · seance 7–21 UTC 1,17 (0,98 / 1,31) · pullBars 12 + EMA 50/200 1,25 (0,70 / 1,69) ·
+jen Long PF 0,83 (Longy na 1H prodělávají). Kombinace se nesčítají. Žádná varianta není kladná v první půlce → závislé na režimu trhu,
+riziko přeučení. Přidána volba MTF.h4.hours (časové okno vstupu), výchozí vypnutá. Rozhodnutí o úpravě čeká na Libora.
+
 **6. 12. 2026 16:40 – VÍCE STRATEGIÍ (SW pythia-v28):** Libor chce častější strategii a strategie oddělené pro porovnání.
 - config STRATS: „mtf“ Hierarchie 1W → 1D → 4H (paper.json) + „mtf1h“ Rychlá 1W → 1D → 1H (paper-1h.json, vlastní účet 1 000 $).
   Parametry = MTF + over (mtfMerge v analysis.js); engine obecný přes M.dur / M.lbl (mtfDur, mtfLbl) – výsledky 4H beze změny.
