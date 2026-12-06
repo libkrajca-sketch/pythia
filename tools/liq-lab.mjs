@@ -112,3 +112,15 @@ for (const [tfn, c, hz] of [['1D', cD, [1, 3, 7, 30]], ['4H', c4, [1, 6, 18, 42]
     }
   }
 }
+
+// ---------- C) kontrola 1D výsledku: půlky, jen 1. událost ze shluku (10 svíček), obrácený obchod (post-hoc, jen orientačně) ----------
+console.log('\n== C) 1D sweep – robustnost (jen první událost ve shluku 10 svíček) ==');
+const decl = ev => { let last = -99; return ev.filter(e => { const ok = e.i - last > 10; if (ok) last = e.i; return ok; }); };
+for (const o of [{ type: 'n', N: 20, w: 0 }, { type: 'n', N: 60, w: 0 }, { type: 'n', N: 20, w: 0.3 }]) for (const d of [1, -1]) {
+  const all = decl(sweeps(cD, o).filter(x => x.dir === d)), a = all.filter(e => cD[e.i].time < cut), b = all.filter(e => cD[e.i].time >= cut);
+  const E = edge(cD, all, [7, 30]), A = edge(cD, a, [7, 30]), B = edge(cD, b, [7, 30]);
+  const inv = trade(cD, all.map(e => ({ ...e, dir: -e.dir, ext: e.dir > 0 ? cD[e.i].high : cD[e.i].low })), { slip: 0.05, tpR: 2 });
+  console.log(('N' + o.N + ' w' + o.w).padEnd(9), d > 0 ? 'sweep minima' : 'sweep maxima', 'n', all.length, '| 7sv', (E[7].edge * 100).toFixed(2) + '% t', f(E[7].t, 1), '| 30sv', (E[30].edge * 100).toFixed(2) + '% t', f(E[30].t, 1),
+    '| do 2023 7sv', (A[7].edge * 100).toFixed(2) + '% (n ' + A[7].n + ')', 'od 2023', (B[7].edge * 100).toFixed(2) + '% (n ' + B[7].n + ')',
+    '| obrácený obchod 2R: n', inv.n, 'ΣR', f(inv.R, 1), 'PF', f(inv.pf), '(' + f(inv.pf1) + '/' + f(inv.pf2) + ')');
+}
