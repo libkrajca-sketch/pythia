@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 15:25)
+# Pythia – stav projektu (6. 12. 2026, 17:30)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -103,6 +103,17 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 17:30 – DONCHIAN PRŮRAZ 4H = 3. PAPÍROVÁ STRATEGIE, RYCHLÁ 1H VYPNUTA (SW pythia-v29, Libor „ano“):**
+- config: STRATS = „mtf“ Hierarchie (paper.json) + „don4h“ Donchian průraz 4H (type 'donchian', paper-don.json, vlastní účet 1 000 $,
+  bot.cooldownH 0 – po SL se nečeká, backtest pauzu nemá). Rychlá 1H zakomentovaná (paper-1h.json v pythia-data zůstává jako archiv).
+  Parametry DON { n 20, exitN 10, slAtr 2, dEma 50 } + DON.expect (34 %, Ø +0,44 R, PF 1,89, 44,6/rok, sdR 2,9, minN 15).
+- analysis.js: donPrepare / donAt / donTrail / donBacktest (čisté funkce, v @n8n bloku → n8n přegenerováno).
+  Ověřeno na 2017–2026: 410 obchodů (44/rok), 34 %, Ø +0,45 R, ΣR +185, PF 1,92 (do 2023 1,94 / od 2023 1,90), propad 10 %.
+- bot.js: obchody bez cíle (tp1 null) – trailing od vstupu, důvod zavření „trailing stop“ vs. „stop-loss“ podle sl0.
+- paper-bot.mjs: runDon – signál na uzavřené 4H svíčce, vstup tržně, trailing = min/max posledních 10 svíček 4H.
+- Appka: karta Signály → „Strategie“ (přepínač; Donchian ukazuje 1D filtr, kanál a vstup + vlastní backtest), Bot → popis, porovnání.
+- Kontrola: po ~15 obchodech (≈ 4 měsíce) porovnat Bot vs. backtest; počítat se sériemi 10+ ztrát za sebou (je to normální).
+
 **6. 12. 17:00 – RŠERŠE metod z literatury + test (tools/strategy-lab.mjs, poplatky 0,04 %/strana, bez skluzu):**
 - Literatura: BTC hodinově spíš mean-reverts (De Nicola, Ledger 2021) → trend-pullback na 1H bojuje proti tomu (vysvětluje slabou Rychlou 1H);
   trend following funguje (time-series momentum; Donchian ensemble – Zarattini, Pagani, Barbon 2025); hodinové/kalendářní anomálie nejsou trvalé (Baur et al. 2019).

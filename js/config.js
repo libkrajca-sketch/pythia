@@ -143,14 +143,17 @@ export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6
   feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
 
 // Strategie (každá má vlastní papírový účet v pythia-data → porovnání v kartě Bot). over = změny proti MTF (hloubkové sloučení).
-// mtf1h: stejná pravidla, jen vstup na 1H místo 4H (2× víc obchodů). Backtest 1H 2022–2026: 35 obchodů/rok, 40 %, Ø +0,03 R, PF 1,04,
-//   propad 26 % – zhruba nula, Long Ø −0,12 R, Short +0,45 R. Běží jako experiment, ne jako doporučení.
+// type 'donchian' = jiná logika (DON níže); bez type = hierarchie (MTF + over).
 export const STRATS = [
   { id: 'mtf', name: 'Hierarchie 1W → 1D → 4H', short: '4H', path: 'paper.json', lo: '4h', over: {} },
-  { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', short: '1H', path: 'paper-1h.json', lo: '1h', btBars: 26000,
-    over: { dur: { hi: 604800, mid: 86400, lo: 3600 }, lbl: { hi: '1W', mid: '1D', lo: '1H' }, bt: { coolBars: 24 },
-      expect: { win: 0.40, avgR: 0.03, pf: 1.04, perYear: 35, mdd: 0.26, sdR: 1.73, since: '2026-12-06', minN: 10 } } }
+  { id: 'don4h', type: 'donchian', name: 'Donchian průraz 4H', short: 'Don', path: 'paper-don.json', lo: '4h', bot: { cooldownH: 0 } }
+  // Vyřazeno 6. 12. 2026 (backtest ≈ nula): { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', path: 'paper-1h.json', lo: '1h', over: { dur: {…, lo: 3600} } }
 ];
+// Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
+// slAtr = počáteční SL v ATR, dEma = 1D filtr trendu. Backtest 2017–2026 (n 20): 44,6 obchodů/rok, 34 %, PF 1,89, 9 z 10 let kladných.
+export const DON = { n: 20, exitN: 10, slAtr: 2, dEma: 50,
+  bt: { riskPct: 1, feePct: 0.04, maxLev: 3 },
+  expect: { win: 0.34, avgR: 0.44, pf: 1.89, perYear: 44.6, mdd: 0.10, sdR: 2.9, since: '2026-12-06', minN: 15 } };
 
 // Upozornění – výchozí nastavení
 // maxAgeDays = upozornit jen na události mladší než tolik dní (dřív se při dočtení ETF dat ohlásila celá historie)

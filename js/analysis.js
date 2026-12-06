@@ -570,4 +570,54 @@ export function btStats(tr, eq, mdd, from, to) {
     pf: l ? g / l : null, eq, ret: eq - 1, cagr: yrs > 0 && eq > 0 ? eq ** (1 / yrs) - 1 : 0, mdd, perYear: tr.length / (yrs || 1),
     bySide: grp(t => t.L ? 'Long' : 'Short'), byStrat: grp(t => t.strat), byYear: grp(t => new Date(t.in * 1000).getUTCFullYear()) };
 }
+
+// ======================= Donchian průraz 4H (trend following) =======================
+// Long: close 4H nad maximem předchozích n svíček a 1D close nad EMA(dEma); Short zrcadlově. SL = close ∓ slAtr × ATR,
+// bez pevného cíle – trailing za opačnou hranu kanálu exitN svíček (posouvá se jen ve směru zisku). Prahy v DON (config.js).
+export function donPrepare(c4, cD, P) {
+  const CD = cD.map(x => x.close);
+  return { c4, cD, atr: atrf(c4, 14), de: ema(CD, P.dEma) };
+}
+export function donAt(X, i, P) {
+  const { c4, cD, atr, de } = X, now = c4[i].time + 14400, f0 = v => _nf.format(Math.round(v));
+  const di = lastClosed(cD, 86400, now), out = { t: c4[i].time, trend: null, ch: null, signal: null, why: '' };
+  if (di < 0 || de[di] == null || i < P.n + 1 || atr[i] == null) { out.why = 'málo dat'; return out; }
+  const dir = cD[di].close > de[di] ? 1 : -1, seg = c4.slice(i - P.n, i), hi = Math.max(...seg.map(x => x.high)), lo = Math.min(...seg.map(x => x.low)), x = c4[i];
+  out.trend = { dir, label: dir > 0 ? 'Býčí' : 'Medvědí', why: '1D close ' + f0(cD[di].close) + (dir > 0 ? ' nad' : ' pod') + ' EMA' + P.dEma + ' (' + f0(de[di]) + ')' };
+  out.ch = { hi, lo, why: 'kanál ' + P.n + ' svíček: ' + f0(lo) + ' – ' + f0(hi) + ', close ' + f0(x.close) };
+  const up = x.close > hi, dn = x.close < lo;
+  if (up && dir > 0) out.signal = { L: true, entry: x.close, sl: x.close - P.slAtr * atr[i], tp1: null, tp2: null, kind: 'Průraz nad max. ' + P.n + ' svíček', risk: 1, how: 'market', trail: true };
+  else if (dn && dir < 0) out.signal = { L: false, entry: x.close, sl: x.close + P.slAtr * atr[i], tp1: null, tp2: null, kind: 'Průraz pod min. ' + P.n + ' svíček', risk: 1, how: 'market', trail: true };
+  out.why = out.signal ? (out.signal.L ? 'Long – ' : 'Short – ') + out.signal.kind
+    : up || dn ? 'průraz ' + (up ? 'nahoru' : 'dolů') + ' proti 1D trendu – ignorovat' : 'čeká na close ' + (dir > 0 ? 'nad ' + f0(hi) : 'pod ' + f0(lo));
+  return out;
+}
+// trailing: Long = minimum low posledních exitN uzavřených svíček, Short = maximum high
+export function donTrail(X, i, L, P) {
+  const s = X.c4.slice(i - P.exitN + 1, i + 1); if (s.length < P.exitN) return null;
+  return L ? Math.min(...s.map(x => x.low)) : Math.max(...s.map(x => x.high));
+}
+// Backtest Donchian na 4H historii (1D se složí ze 4H). Vstup na open další svíčky, SL má přednost, riziko P.bt.riskPct z kapitálu.
+export function donBacktest(c4, P, opts = {}) {
+  const X = donPrepare(c4, aggregate(c4, 86400), P), T = P.bt, fee = T.feePct / 100, trades = [];
+  let eq = 1, peak = 1, mdd = 0, pos = null;
+  const start = Math.max(P.n + 2, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0), end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
+  const closeAt = (price, k, why) => { const p = pos, pnl = (p.L ? price - p.entry : p.entry - price) * p.qty - fee * (p.entry + price) * p.qty;
+    Object.assign(p, { exit: price, out: c4[k].time, why, pnl, R: pnl / p.riskAmt }); eq += pnl; peak = Math.max(peak, eq); mdd = Math.max(mdd, 1 - eq / peak); trades.push(p); pos = null; };
+  for (let i = start; i < last; i++) {
+    const b = c4[i];
+    if (pos) {
+      if (pos.L ? b.low <= pos.sl : b.high >= pos.sl) { closeAt(pos.sl, i, pos.sl === pos.sl0 ? 'SL' : 'trailing'); continue; }
+      const tl = donTrail(X, i, pos.L, P); if (tl != null && (pos.L ? tl > pos.sl : tl < pos.sl)) pos.sl = tl;
+      continue;
+    }
+    const s = donAt(X, i, P).signal; if (!s) continue;
+    const e = c4[i + 1].open, dd = Math.abs(e - s.sl); if (s.L ? e <= s.sl : e >= s.sl) continue;
+    const riskAmt = eq * T.riskPct / 100, qty = Math.min(riskAmt / dd, eq * T.maxLev / e);
+    pos = { k: i + 1, in: c4[i + 1].time, L: s.L, strat: 'donchian', kind: s.kind, entry: e, sl: s.sl, sl0: s.sl, qty, riskAmt: qty * dd }; i++;
+    const b2 = c4[i]; if (pos.L ? b2.low <= pos.sl : b2.high >= pos.sl) closeAt(pos.sl, i, 'SL');
+  }
+  if (pos) closeAt(c4[last].close, last, 'konec');
+  return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };
+}
 // @n8n-end

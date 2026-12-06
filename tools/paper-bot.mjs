@@ -4,8 +4,8 @@
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
-import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS, STRATS } from '../js/config.js';
-import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur } from '../js/analysis.js';
+import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON } from '../js/config.js';
+import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur, donPrepare, donAt, donTrail } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
 
@@ -197,6 +197,28 @@ async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price
   if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
 }
 
+// Donchian průraz 4H: signál na poslední uzavřené 4H svíčce, vstup tržně, bez cíle – jen trailing za kanál DON.exitN
+async function runDon(S, P, c4, st, sha, { bars, c1d, price }) {
+  const i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
+  const X = donPrepare(c4, c1d, P), R = donAt(X, i, P), s = R.signal;
+  const trail = { long: donTrail(X, i, true, P), short: donTrail(X, i, false, P) };
+  const tag = '1D ' + (R.trend ? R.trend.label : '—') + ' · kanál ' + (R.ch ? Math.round(R.ch.lo) + '–' + Math.round(R.ch.hi) : '—');
+  let pk = null, why = null;
+  if (s && st.mtfSigT === R.t) why = 'signál z této 4H svíčky už byl použit';
+  else if (s) { if (s.L ? price > s.sl : price < s.sl) pk = { L: s.L, entry: price, sl: s.sl, tp1: null, tp2: null, rr: null, how: 'tržně teď' }; else why = 'průraz, ale cena už je za stop-lossem'; }
+  else why = R.why;
+  const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
+  const kelly = pk ? { pct: BOT.maxRiskPct, src: 'Donchian, riziko 1 %' } : null;
+  const note = pk ? '[' + S.short + '] ' + s.kind + ' · SL ' + P.slAtr + '× ATR · bez cíle, trailing za ' + P.exitN + ' svíček' : null;
+  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: '4h', why, note, mode: 'don', trail }, { ...BOT, ...(S.bot || {}) }, now);
+  if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = R.t;
+  Object.assign(res.st.last, { strat: S.id, don: { trend: R.trend && R.trend.why, ch: R.ch && R.ch.why, why: R.why } });
+  log('[' + S.id + '] cena', Math.round(price), '|', tag, '|', R.why, '| →', res.st.last.why);
+  if (res.changed) { if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', res.msgs.length); else { await saveState(res.st, sha, S.path); log(S.path + ' uložen'); } }
+  const pre = '[' + S.name + '] ';
+  if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
+}
+
 async function main() {
   const { st, sha } = await loadState();
   await updateEtf(st);
@@ -221,6 +243,7 @@ async function main() {
     for (const S of STRATS) {
       const main = S.path === SYNC.paperPath;
       try {
+        if (S.type === 'donchian') { const L = await loadState(S.path); await runDon(S, mtfMerge(DON, S.over), c4h, L.st, L.sha, { bars, c1d, price }); continue; }
         const M = mtfMerge(MTF, S.over), D = mtfDur(M), Lb = mtfLbl(M);
         const cLo = S.lo === '4h' ? c4h : await get(S.lo), loaded = main ? { st, sha } : await loadState(S.path);
         await runStrat(S, M, D, Lb, cLo, loaded.st, loaded.sha, main, { bars, c1d, c1w, price, fund, fundOk });
