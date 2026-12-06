@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 14:40)
+# Pythia – stav projektu (6. 12. 2026, 14:20)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,7 +104,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 
 ## Další kroky
 ### ▶ ODPOLEDNÍ NASAZENÍ 6. 12. 2026 – checklist (Libor)
-14:40: soubory zapsal Claude přímo do C:\Users\libkr\Documents\pythia (v3 + odpolední doplňky níže).
+14:05: soubory zapsal Claude přímo do C:\Users\libkr\Documents\pythia (v3 + odpolední doplňky níže).
 1. Spustit nahrat.bat (nahraje i tools/paper-bot.yml s checkout@v5 z rána).
 2. Za 1–2 min otevřít appku na iPhonu (případně zavřít a znovu otevřít – nový service worker pythia-v20).
    Zkontrolovat: karta „Hierarchie 1W → 1D → 4H“ ukazuje 1W / 1D / pravidlo / 4H (teď nejspíš „Extrémní volatilita – neobchodovat“).
@@ -121,7 +121,11 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   karta Paper bot ukazuje „funding Binance / OKX / ne“. Dostupnost OKX z GitHub Actions ověří první běh.
 - FILTR FUNDINGU (MTF.fund, vypnutý): Short se neotevře při 7denním průměru fundingu < 0 (přeplněné shorty), Long volitelně při > maxLong.
   Backtest v appce ukáže řádky „Bez / S filtrem fundingu“ za období s historií fundingu (Binance ~4 roky, jen v telefonu).
-  → Libor: spustit backtest v appce, když „S filtrem“ vyjde lépe, zapnout MTF.fund.on = true.
+  14:15 VÝSLEDEK (appka, funding Binance od 5. 11. 2022): bez filtru 50× +19,74 R PF 1,73 · s filtrem 45× +22,79 R PF 1,99
+  → ZAPNUTO (MTF.fund.on = true). Vzorek malý (vyřazeno 5 shortů), ale shoduje se s edge fundingu (záporný funding → cena spíš roste).
+- 14:06 NASAZENO (commit f3385d4), workflow zelený. 14:10 oprava: backtest v appce padal („Cannot access 'sg'“) → opraveno, SW pythia-v21.
+  Appka ověřena živě: karta Hierarchie (1W Medvědí, 1D Extrémní volatilita → neobchodovat), backtest 117 obch. +46,15 R PF 1,71.
+- Telegram: Libor odložil (bot jede bez zpráv).
 - Telegram: návod poslán (BotFather → token, getUpdates → chat id, GitHub secrets TELEGRAM_TOKEN / TELEGRAM_CHAT_ID).
 - Ověřeno: backtest beze změny (117 obch., +47 R), test filtru na syntetickém fundingu (Shorty zablokovány), DRY_RUN bota (limit u EMA20),
   appka headless: plán „Preferovaný / Proti hierarchii“, karta hierarchie, bez chyb v konzoli. n8n přegenerováno.
@@ -138,7 +142,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 **Vyhodnocená vylepšení (11:00):**
 1. Vstup limitem u EMA20 – PŘIJATO (lepší v obou polovinách historie i ve walk-forward).
 2. Filtr úrovní R1/S1 před cílem 1 (MTF.lvl) – naprogramováno, VYPNUTO: samostatně ubírá (−2 R), pomáhá jen v kombinaci s „jen Long“.
-3. Funding filtr – 14:40 PŘIPRAVENO (MTF.fund, vypnuto), bot má funding z OKX; rozhodne backtest v appce. OI: Binance dává jen 30 dní → zatím ne.
+3. Funding filtr – 14:15 ZAPNUTO (MTF.fund.on) po backtestu v appce; bot má funding z Binance / OKX. OI: Binance dává jen 30 dní → zatím ne.
 4. Shorty – PONECHÁNY (Ø +0,04 R, pokrývají medvědí trh); karta bota ukazuje Long/Short zvlášť; MTF.sides = 'long' je vypne.
    Rozhodnout po ~20 paper obchodech nebo 2 měsících.
 5. Walk-forward – tools/mtf-walkforward.mjs (8 strukturálních variant, výběr podle předchozích 2 let): 2020–2026 +49,0 R (PF 2,15) vs. pevná výchozí +25,1 R;
@@ -146,7 +150,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 
 **Po nasazení (další týdny):**
 - Nechat bota běžet bez změn parametrů min. 4–8 týdnů / 20 obchodů, pak porovnat s backtestem (úspěšnost ~46 %, Ø R ~0,4).
-- Funding filtr: výsledek backtestu v appce → zapnout / nechat vypnutý.
+- Funding filtr: sledovat v paper výsledcích (vzorek z backtestu jen 5 vyřazených shortů).
 - Fáze 2 (zprávy → Claude skóre, ETF toky) – zatím odloženo, potřebuje API klíč Claude a zdroj ETF toků.
 - Rozhodnout o Shortech a filtru úrovní podle paper dat + walk-forward.
 

@@ -288,7 +288,7 @@ async function runMtfBt() {
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
       ['Do 2022', sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od 2023', sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>'], ...fr]
       .map(([x, y]) => '<div><span>' + x + '</span><b>' + y + '</b></div>').join('');
-    const L = ['Skupina', 'Obchodů', 'Úspěšnost', 'Ø R', 'Celkem R'], nm = { trend: 'Trend', weak: 'Slabý trend', range: 'Boční trh' };
+    const L = ['Skupina', 'Počet', 'Úsp.', 'Ø R', 'Σ R'], nm = { trend: 'Trend', weak: 'Slabý trend', range: 'Boční trh' };
     const rows = [...S.bySide, ...S.byStrat.map(x => ({ ...x, k: nm[x.k] || x.k })), ...S.byYear.map(x => ({ ...x, k: 'Rok ' + x.k }))];
     $('mtf-bt-tab').innerHTML = '<thead><tr>' + L.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + rows.map(x => {
       const c = [esc(x.k), x.n, pc(x.win), sg(x.avgR, f2(x.avgR)), sg(x.R, f2(x.R))];

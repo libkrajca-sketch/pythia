@@ -103,8 +103,9 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 // sides: 'long' = Short vypnutý (Short v backtestu Ø +0,04 R – zatím ponechán, rozhodnou paper výsledky).
 // lvl: filtr úrovní – on = nevstupovat, když denní úroveň (analyze, posledních bars dní) leží mezi vstupem a cílem 1 (backtest: bez přínosu → vypnuto).
 // fund: filtr fundingu (8h sazba, průměr za days dní) – Short se neotevře, když je průměr < minShort (přeplněné shorty → squeeze;
-//    edge 2022–2026: záporný funding 17×, cena pak rostla v 71 %), Long když > maxLong (null = nikdy). Vypnuto, dokud ho nepotvrdí
-//    backtest v appce (karta Hierarchie → Backtest ukáže řádek „Filtr fundingu“, historie fundingu z Binance ~4 roky).
+//    edge 2022–2026: záporný funding 17×, cena pak rostla v 71 %), Long když > maxLong (null = nikdy). Zapnuto 6. 12. 2026: backtest v appce
+//    od 11/2022: bez filtru 50× +19,7 R PF 1,73, s filtrem 45× +22,8 R PF 1,99 (vyřadil 5 shortů, malý vzorek – souhlasí s edge fundingu).
+//    Bez dat fundingu (bot: Binance i OKX nedostupné) se filtr neuplatní.
 // exit: po cíli 1 se SL posouvá za 4H EMA[0] − trailAtr × ATR (jen ve směru zisku); tp2 = false → žádný pevný cíl 2, zbytek jede trailingem
 //    (backtest 2018–2026: +45 R místo +16 R, stabilní pro trailAtr 0,25–1). trailAtr = 0 → vypnuto, cíl 2 = tpR[1].
 // bt: backtest – riskPct = riziko na obchod při násobku 1, partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
@@ -117,7 +118,7 @@ export const MTF = {
   risk: { full: 1, half: 0, range: 0 },
   exit: { trailAtr: 0.5, tp2: false },
   lvl: { on: false, bars: 500, par: PAR['1d'] },
-  fund: { on: false, days: 7, minShort: 0, maxLong: null },
+  fund: { on: true, days: 7, minShort: 0, maxLong: null },
   bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
