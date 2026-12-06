@@ -5,6 +5,9 @@
 //  • vstup = preferovaný plán 1D s R:R ≥ PLAN.minRR a Kelly > 0 (edge čerstvého signálu nebo vlastní obchody bota),
 //  • riziko = Kelly ¼, strop BOT.maxRiskPct; max 1 pozice; po stop-lossu pauza; denní a týdenní limit ztráty,
 //  • výstup: BOT.partialPct % na cíli 1 + SL na vstup, zbytek na cíli 2.
+// Režim 'mtf' (6. 12. 2026): směr, strategii a vstup určuje hierarchie 1W → 1D → 4H (mtfAt v analysis.js); runner předá
+// pick = signál 4H (tržně), score = { bias, label }, kelly = { pct: maxRiskPct × násobek rizika }, why / note = popis z hierarchie,
+// trail = { long, short } úroveň trailing stopu (po cíli 1 se SL posouvá jen ve směru zisku); obchod s tp2 = null nemá pevný cíl 2.
 // Stav (st) je JSON uložený v pythia-data/paper.json. Obchody mají stejný tvar jako deník (js/trades.js).
 // @n8n-start
 export function botInit(B, now) {
@@ -14,6 +17,7 @@ export function botInit(B, now) {
 const _bf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 const busd = v => _bf.format(Math.round(v)) + ' $';
 const bsgn = v => (v >= 0 ? '+' : '−') + busd(Math.abs(v));
+const btp2 = t => t.tp2 == null ? 'trailing' : busd(t.tp2);
 
 // P&L části pozice včetně poplatků (feePct za stranu v %)
 export function botPnl(t, exit, qty, feePct) {
@@ -46,19 +50,26 @@ export function botStep(st, m, B, now) {
         if (!b.point && b.time < t.createdAt) continue;                 // svíčka začala dřív než příkaz
         if (!(t.L ? b.low <= t.entry : b.high >= t.entry)) continue;
         Object.assign(t, { status: 'open', openedAt: Math.max(b.time, t.createdAt), updatedAt: now * 1000 });
-        say('📥 ' + side(t) + ' otevřen limitem za ' + busd(t.entry) + '\nSL ' + busd(t.sl) + ' · cíl 1 ' + busd(t.tp1) + ' · cíl 2 ' + busd(t.tp2));
+        say('📥 ' + side(t) + ' otevřen limitem za ' + busd(t.entry) + '\nSL ' + busd(t.sl) + ' · cíl 1 ' + busd(t.tp1) + ' · cíl 2 ' + btp2(t));
         // ve svíčce naplnění jen kontrola SL (pořadí uvnitř svíčky neznáme)
         if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, t.sl, 'stop-loss', b.time); break; }
         continue;
       }
-      if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, t.sl, t.tp1Done && t.sl === t.entry ? 'breakeven' : 'stop-loss', b.time); break; }
+      if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, t.sl, !t.tp1Done ? 'stop-loss' : t.sl === t.entry ? 'breakeven' : 'trailing stop', b.time); break; }
       if (!t.tp1Done && (t.L ? b.high >= t.tp1 : b.low <= t.tp1)) {
         const q = t.qty * B.partialPct / 100, pnl = botPnl(t, t.tp1, q, B.feePct);
         t.parts = [...(t.parts || []), { qty: q, price: t.tp1, pnl, at: b.time }];
         Object.assign(t, { qty: t.qty - q, tp1Done: true, sl: t.entry, updatedAt: now * 1000 });
         say('🎯 ' + side(t) + ': cíl 1 ' + busd(t.tp1) + ' – zavřeno ' + B.partialPct + ' % (' + bsgn(pnl) + '), SL posunut na vstup ' + busd(t.entry));
       }
-      if (t.tp1Done && (t.L ? b.high >= t.tp2 : b.low <= t.tp2)) { close(t, t.tp2, 'cíl 2', b.time); break; }
+      if (t.tp1Done && t.tp2 != null && (t.L ? b.high >= t.tp2 : b.low <= t.tp2)) { close(t, t.tp2, 'cíl 2', b.time); break; }
+    }
+    // trailing stop po cíli 1 (úroveň z uzavřené 4H svíčky, jen ve směru zisku)
+    const tl = m.trail && t.status === 'open' && t.tp1Done ? (t.L ? m.trail.long : m.trail.short) : null;
+    if (tl != null && (t.L ? tl > t.sl && tl < m.price : tl < t.sl && tl > m.price)) {
+      const big = Math.abs(tl - t.sl) / t.entry > 0.005;
+      Object.assign(t, { sl: tl, updatedAt: now * 1000 }); changed = true;
+      if (big) say('↗️ ' + side(t) + ': trailing stop posunut na ' + busd(tl));
     }
     if (t.status === 'open' || t.status === 'pending') {
       const last = closed.length ? closed[closed.length - 1].time + 900 : from;
@@ -87,7 +98,7 @@ export function botStep(st, m, B, now) {
       say('🚫 ' + side(t) + ' limit ' + busd(t.entry) + ' zrušen (' + rsn + ')');
     } else if (Math.abs(p.entry / t.entry - 1) > 0.001 || Math.abs(p.sl / t.sl - 1) > 0.001 || Math.abs(p.tp1 / t.tp1 - 1) > 0.001) {
       const moved = Math.abs(p.entry / t.entry - 1) > 0.005;
-      Object.assign(t, size(p, eq, k, B), { entry: p.entry, sl: p.sl, tp1: p.tp1, tp2: p.tp2, updatedAt: now * 1000 });
+      Object.assign(t, size(p, eq, k, B), { entry: p.entry, sl: p.sl, tp1: p.tp1, tp2: p.tp2 ?? null, updatedAt: now * 1000 });
       changed = true;
       if (moved) say('↔️ ' + side(t) + ' limit posunut na ' + busd(t.entry) + ' (SL ' + busd(t.sl) + ', cíl 1 ' + busd(t.tp1) + ')');
     }
@@ -97,6 +108,7 @@ export function botStep(st, m, B, now) {
   let why = null;
   if (botActive(st).length >= B.maxOpen) why = 'pozice už běží';
   else if (pause) why = 'pauza – ' + pause;
+  else if (m.why && !p) why = m.why;
   else if (!m.score || !m.score.bias) why = 'skóre neutrální (' + (m.score ? m.score.score : '—') + ')';
   else if (!p) why = 'plán ve směru skóre má slabé R:R';
   else if (!k) why = 'málo dat pro Kellyho (žádný čerstvý signál s edge)';
@@ -106,17 +118,17 @@ export function botStep(st, m, B, now) {
     const market = p.how === 'tržně teď', entry = market ? m.price : p.entry;
     const t = { id: 'b' + now.toString(36), bot: true, createdAt: now, tf: m.tf, L: p.L, entry, sl: p.sl, tp1: p.tp1, tp2: p.tp2,
       target: 'tp2', status: market ? 'open' : 'pending', openedAt: market ? now : null, exit: null, closedAt: null, reason: null, pnl: null, r: null,
-      note: 'skóre ' + m.score.score + ' · Kelly ' + k.pct.toFixed(2).replace('.', ',') + ' % (' + k.src + ')', scanFrom: now, updatedAt: now * 1000 };
+      note: m.note || ('skóre ' + m.score.score + ' · Kelly ' + k.pct.toFixed(2).replace('.', ',') + ' % (' + k.src + ')'), scanFrom: now, updatedAt: now * 1000 };
     Object.assign(t, size({ ...p, entry }, eq, k, B));
     st.trades.unshift(t);
     say((market ? '🟢 ' + side(t) + ' otevřen tržně za ' : '🕓 ' + side(t) + ' limitní příkaz na ') + busd(t.entry) +
-      '\nSL ' + busd(t.sl) + ' · cíl 1 ' + busd(t.tp1) + ' · cíl 2 ' + busd(t.tp2) +
+      '\nSL ' + busd(t.sl) + ' · cíl 1 ' + busd(t.tp1) + ' · cíl 2 ' + btp2(t) +
       '\nRiziko ' + busd(t.risk) + ' (' + t.riskPct.toFixed(2).replace('.', ',') + ' % z ' + busd(eq) + ') · ' + t.qty.toFixed(5).replace('.', ',') + ' BTC' +
-      '\nSkóre ' + m.score.score + ' · ' + k.src);
+      (m.note ? '\n' + m.note : '\nSkóre ' + m.score.score + ' · ' + k.src));
   }
 
   st.trades = st.trades.slice(0, B.maxHistory);
-  st.last = { t: now, price: m.price, score: m.score ? m.score.score : null, label: m.score ? m.score.label : null, why: why || 'vstup zadán', equity: botEquity(st) };
+  st.last = { t: now, mode: m.mode || 'score', price: m.price, score: m.score ? m.score.score : null, label: m.score ? m.score.label : null, why: why || 'vstup zadán', equity: botEquity(st) };
   if (changed || now - (st.saved || 0) >= B.heartbeatH * 3600) { st.saved = now; changed = true; }
   return { st, msgs, changed };
 }

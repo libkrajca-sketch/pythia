@@ -150,3 +150,5 @@ button,input,select{font:inherit;color:inherit}
 .eq{margin:0 0 12px}.eq svg{width:100%;height:120px;display:block;background:var(--bg);border:1px solid var(--line);border-radius:10px}
 .eq .note{margin:4px 0 0}
 #pa-list li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mtf li>span{flex:1;min-width:0}.mtf li span b{margin-right:4px}.mtf li>b{white-space:nowrap;flex-shrink:0;text-align:right}.mtf .why{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.mtfsig{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.mtfsig.on{border-color:var(--btc)}

@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
@@ -26,7 +26,7 @@ const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [], PS = null, derEv = [], DV = null;
+let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null;
 
 /* ---------- render ---------- */
 function header() {
@@ -70,7 +70,8 @@ function kellyFor(x) {
 }
 function plan() {
   const cap = +$('cap').value || 0, useKelly = $('risk').value === 'kelly', r = useKelly ? 1 : +$('risk').value;
-  plans = computePlan(A, candles, cap, r, PS ? PS.bias : null).plans;
+  const hb = PLAN.biasFrom === 'mtf' && MT && MT.w && MT.d ? (MT.sides.length === 1 ? MT.sides[0] : 0) : null;
+  plans = (hb != null ? computePlan(A, candles, cap, r, hb, 'hierarchie') : computePlan(A, candles, cap, r, PS ? PS.bias : null)).plans;
   plans.forEach(x => {
     x.kelly = kellyFor(x);
     if (useKelly) { const f = x.kelly ? x.kelly.pct / r : 0; x.qty *= f; x.notional *= f; x.lev *= f; x.risk *= f; }
@@ -234,7 +235,66 @@ function computeScore() {
     data[k] = { c, A: k === tf ? A : analyze(c, { par: PAR[k], dur: DUR[k], ext: [] }) };
   }
   PS = pythiaScore(data, fg[daily[daily.length - 1].time] ?? fg[daily[daily.length - 2].time], SCORE);
-  renderScore();
+  renderScore(); computeMtf();
+}
+
+/* ---------- hierarchie 1W → 1D → 4H ---------- */
+function computeMtf() {
+  const c4 = tf === '4h' ? candles : cache['4h'], cW = tf === '1w' ? candles : cache['1w'];
+  if (!c4 || !cW || !daily.length) { MT = null; renderMtf(); return; }
+  const now = Date.now() / 1000, i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
+  MT = mtfAt(mtfPrepare(c4, daily, cW, MTF, DV && DV.fund), i, MTF);
+  renderMtf(); if (A && PLAN.biasFrom === 'mtf') plan();
+}
+function renderMtf() {
+  const dirCls = d => d > 0 ? 'up' : d < 0 ? 'dn' : '', arrow = d => d > 0 ? '▲' : d < 0 ? '▼' : '■';
+  if (!MT) { $('mtf-steps').innerHTML = '<li class="note">Čekám na data 4H a 1W…</li>'; $('mtf-tf').innerHTML = ''; $('mtf-sig').innerHTML = ''; return; }
+  const W = MT.w, D = MT.d || {}, H = MT.h4 || {}, sideTxt = MT.sides.length ? MT.sides.map(s => s > 0 ? 'Long' : 'Short').join(' i ') : 'nic';
+  $('mtf-tf').innerHTML = '<span class="light ' + dirCls(W.dir) + '">1W ' + arrow(W.dir) + '</span><span class="light ' + dirCls(D.dir) + '">1D ' + (D.label || '…') + '</span>' +
+    '<span class="light ' + (MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '') + '">4H ' + (MT.signal ? (MT.signal.L ? 'vstup ▲' : 'vstup ▼') : 'čeká') + '</span>';
+  const li = (k, a, b, cls, why) => '<li><span><b>' + k + '</b>' + esc(a) + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</span><b class="' + cls + '">' + esc(b) + '</b></li>';
+  $('mtf-steps').innerHTML =
+    li('1W', 'Režim – povolený směr', W.label, dirCls(W.dir), W.why) +
+    li('1D', 'Strategie', D.label || '—', D.strat === 'extreme' ? 'dn' : dirCls(D.dir), D.why) +
+    li('→', 'Pravidlo: ' + (MT.rule || '—'), sideTxt + (MT.risk ? ' · riziko ×' + String(MT.risk).replace('.', ',') : ''), MT.sides.length === 1 ? dirCls(MT.sides[0]) : '', '') +
+    li('4H', 'Vstup', MT.signal ? 'signál' : 'čekat', MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '', H.why);
+  const s = MT.signal; mtfSig = null;
+  if (!s) { $('mtf-sig').innerHTML = ''; return; }
+  const cap = +$('cap').value || 0, riskPct = BOT.maxRiskPct * s.risk, d = Math.abs(s.entry - s.sl), qty = cap * riskPct / 100 / d;
+  const ref2 = s.tp2 ?? (s.L ? s.entry + MTF.h4.tpR[1] * d : s.entry - MTF.h4.tpR[1] * d);
+  mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: ref2, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: s.rr, risk: cap * riskPct / 100, how: s.how === 'limit' && (s.L ? price() > s.entry : price() < s.entry) ? 'limitní příkaz' : 'tržně teď' };
+  $('mtf-sig').innerHTML = '<div class="mtfsig on"><b class="' + (s.L ? 'up' : 'dn') + '">' + (s.L ? 'Long' : 'Short') + '</b> · ' + esc(s.kind) +
+    '<div class="note">' + (s.how === 'limit' ? 'Limitní příkaz ' + usd(s.entry) + ' (platí do další 4H svíčky)' : 'Vstup ~' + usd(s.entry)) + ' · SL ' + usd(s.sl) + ' · cíl 1 ' + usd(s.tp1) + (s.tp2 == null ? ' (' + Math.round(MTF.bt.partial * 100) + ' %), pak SL na vstup a trailing za 4H EMA' + MTF.h4.ema[0] + ' − ' + String(MTF.exit.trailAtr).replace('.', ',') + ' ATR' : ' · cíl 2 ' + usd(s.tp2)) + ' · R:R ' + s.rr.toFixed(2).replace('.', ',') + ' · riziko ' + String(riskPct).replace('.', ',') + ' % kapitálu</div>' +
+    '<div class="row2" style="margin-top:8px"><button class="btn primary" type="button" id="mtf-trade">Realizovat obchod</button></div></div>';
+}
+async function runMtfBt() {
+  if (!live) { $('mtf-bt-st').textContent = 'Backtest běží jen na živém webu (potřebuje historii z Binance).'; return; }
+  $('mtf-run').disabled = true; $('mtf-bt-st').textContent = 'Stahuji 4H historii od 2017 (~20 dotazů) a počítám…';
+  try {
+    const c4 = await fetchKlinesAll('4h', 25000), cut = Date.UTC(2023, 0, 1) / 1000;
+    const r = mtfBacktest(c4, MTF, { fund: DV && DV.fund }), a = mtfBacktest(c4, MTF, { to: cut, fund: DV && DV.fund }).stats, b = mtfBacktest(c4, MTF, { from: cut, fund: DV && DV.fund }).stats, S = r.stats;
+    // filtr fundingu: porovnání bez / s filtrem jen za období, kdy je historie fundingu
+    let fr = [];
+    if (DV && DV.fund && DV.fund.length > 300) {
+      const f0 = DV.fund[0].t + 86400 * 8, on = { ...MTF, fund: { ...MTF.fund, on: true } }, off = { ...MTF, fund: { ...MTF.fund, on: false } };
+      const x0 = mtfBacktest(c4, off, { from: f0, fund: DV.fund }).stats, x1 = mtfBacktest(c4, on, { from: f0, fund: DV.fund }).stats;
+      fr = [['Bez filtru fundingu <span class="note">od ' + dstr(f0) + '</span>', sg(x0.totalR, f2(x0.totalR) + ' R') + ' <span class="note">' + x0.n + '× PF ' + f2(x0.pf) + '</span>'],
+        ['S filtrem fundingu', sg(x1.totalR, f2(x1.totalR) + ' R') + ' <span class="note">' + x1.n + '× PF ' + f2(x1.pf) + (MTF.fund.on ? ' · zapnutý' : ' · vypnutý') + '</span>']];
+    }
+    const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
+    $('mtf-bt-st').textContent = c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, ' +
+      Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MTF.exit.trailAtr > 0 ? 'trailing za 4H EMA' + MTF.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
+    $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
+      ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
+      ['Do 2022', sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od 2023', sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>'], ...fr]
+      .map(([x, y]) => '<div><span>' + x + '</span><b>' + y + '</b></div>').join('');
+    const L = ['Skupina', 'Obchodů', 'Úspěšnost', 'Ø R', 'Celkem R'], nm = { trend: 'Trend', weak: 'Slabý trend', range: 'Boční trh' };
+    const rows = [...S.bySide, ...S.byStrat.map(x => ({ ...x, k: nm[x.k] || x.k })), ...S.byYear.map(x => ({ ...x, k: 'Rok ' + x.k }))];
+    $('mtf-bt-tab').innerHTML = '<thead><tr>' + L.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + rows.map(x => {
+      const c = [esc(x.k), x.n, pc(x.win), sg(x.avgR, f2(x.avgR)), sg(x.R, f2(x.R))];
+      return '<tr>' + c.map((v, i) => '<td data-l="' + L[i] + '">' + v + '</td>').join('') + '</tr>'; }).join('') + '</tbody>';
+  } catch (e) { $('mtf-bt-st').textContent = 'Backtest selhal: ' + e.message; }
+  $('mtf-run').disabled = false;
 }
 function renderScore() {
   if (!PS) return;
@@ -318,20 +378,21 @@ function renderBot() {
   const p = candles.length ? price() : BS.last?.price, L = BS.last, ageMin = L ? Math.round((Date.now() / 1000 - L.t) / 60) : null;
   const alive = ageMin != null && ageMin <= BOT.heartbeatH * 60 + 30;
   $('bot-st').innerHTML = (alive ? '<span class="up">● běží</span>' : '<span class="dn">● bez signálu' + (ageMin != null ? ' ' + Math.round(ageMin / 60) + ' h' : '') + '</span>') +
-    ' · kontrola ' + (L ? hm(L.t) : '—') + (L ? ' · skóre ' + L.score + ' ' + esc(L.label || '') + ' · ' + esc(L.why) : '') + (BS.pause ? ' · <span class="dn">pauza: ' + esc(BS.pause) + '</span>' : '');
+    ' · kontrola ' + (L ? hm(L.t) : '—') + (L ? (L.mode === 'mtf' ? ' · ' + esc(L.label || '') : ' · skóre ' + L.score + ' ' + esc(L.label || '')) + ' · ' + esc(L.why) + ' · funding ' + (L.funding ? esc(L.fundSrc || 'ano') : '<span class="dn">ne</span>') : '') + (BS.pause ? ' · <span class="dn">pauza: ' + esc(BS.pause) + '</span>' : '');
   const tr = BS.trades || [], st = statsOf(tr), act = tr.filter(t => t.status === 'open' || t.status === 'pending');
   const open = act.filter(t => t.status === 'open').reduce((a, t) => a + pnlOf(t, p) + realized(t), 0), eq = BS.cap0 + st.pnl;
   const sg = v => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + (v >= 0 ? '+' : '') + usd(v) + '</span>';
   $('bot-stats').innerHTML = [
     ['Kapitál', usd(eq) + ' <span class="note">z ' + usd(BS.cap0) + '</span>'], ['Realizovaný P&L', sg(st.pnl)], ['Otevřený P&L', sg(open)],
     ['Uzavřené obchody', st.count], ['Úspěšnost', st.winRate == null ? '—' : Math.round(st.winRate * 100) + ' %'], ['Průměr R', st.avgR == null ? '—' : st.avgR.toFixed(2).replace('.', ',')],
-    ['Profit factor', st.pf == null ? '—' : st.pf.toFixed(2).replace('.', ',')], ['Max. propad', st.count ? '<span class="dn">' + usd(-st.maxDD) + '</span>' : '—'], ['Nejdelší série ztrát', st.count ? st.maxStreak : '—']
+    ['Profit factor', st.pf == null ? '—' : st.pf.toFixed(2).replace('.', ',')], ...[true, false].map(L => { const a = tr.filter(t => t.status === 'closed' && t.L === L && t.r != null), m = a.length ? a.reduce((x, t) => x + t.r, 0) / a.length : null;
+      return [(L ? 'Long' : 'Short') + ' · Ø R', a.length ? '<span class="' + (m >= 0 ? 'up' : 'dn') + '">' + m.toFixed(2).replace('.', ',') + '</span> <span class="note">' + a.length + '×</span>' : '—']; }), ['Max. propad', st.count ? '<span class="dn">' + usd(-st.maxDD) + '</span>' : '—'], ['Nejdelší série ztrát', st.count ? st.maxStreak : '—']
   ].map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
   $('bot-eq').innerHTML = equity(st, BS.cap0);
   $('bot-act').innerHTML = act.length ? act.map(t => {
     const lv = t.status === 'open' ? pnlOf(t, p) + realized(t) : null;
     return '<div class="tcard"><div class="top2"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · limit čeká' : ' · otevřený') + (t.tp1Done ? ' · cíl 1 ✓' : '') + '</span>' +
-      (lv == null ? '' : sg(lv)) + '</div><div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + (t.tp1Done ? ' (breakeven)' : '') + ' · cíl 1 ' + usd(t.tp1) + ' · cíl 2 ' + usd(t.tp2) + ' · ' + t.qty.toFixed(5).replace('.', ',') + ' BTC · riziko ' + usd(t.risk) + '</div>' +
+      (lv == null ? '' : sg(lv)) + '</div><div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + (t.tp1Done ? (t.sl === t.entry ? ' (breakeven)' : ' (trailing)') : '') + ' · cíl 1 ' + usd(t.tp1) + ' · cíl 2 ' + (t.tp2 == null ? 'trailing' : usd(t.tp2)) + ' · ' + t.qty.toFixed(5).replace('.', ',') + ' BTC · riziko ' + usd(t.risk) + '</div>' +
       '<div class="meta">' + esc(t.note || '') + '</div></div>';
   }).join('') : '<p class="note">Bot teď nemá pozici ani čekající příkaz.</p>';
   const hist = tr.filter(t => t.status === 'closed' || t.status === 'cancelled').slice(0, 30), H = ['Datum', 'Obchod', 'Vstup', 'Výstup', 'Důvod', 'P&L', 'R'];
@@ -479,12 +540,14 @@ $('tactive').onclick = e => {
   renderTrades();
 };
 $('edge-run').onclick = runEdge;
+$('mtf-run').onclick = runMtfBt;
+$('mtf-sig').onclick = e => { if (e.target.closest('#mtf-trade') && mtfSig) { openForm(mtfSig); $('tf-title').textContent += ' · hierarchie 1W→1D→4H'; } };
 $('sync-form').onsubmit = async e => { e.preventDefault(); const v = $('sync-token').value; $('sync-token').value = ''; if (v.trim()) { await sync.setToken(v); checkTrades(); loadBot(); } };
 $('sync-now').onclick = async () => { await sync.run(true); checkTrades(); };
 $('sync-off').onclick = () => { sync.disconnect(); loadBot(); };
 $('bot-load').onclick = loadBot;
 $('tcsv').onclick = async () => { try { await navigator.clipboard.writeText(journal.csv()); $('tcsv-st').textContent = 'CSV zkopírováno – vlož ho do Excelu nebo Google Sheets.'; } catch (e) { $('tcsv-st').textContent = 'Kopírování se nepovedlo.'; } };
-$('cap').oninput = () => { if (A) { plan(); renderTrades(); } }; $('risk').onchange = () => A && plan();
+$('cap').oninput = () => { if (A) { plan(); renderTrades(); renderMtf(); } }; $('risk').onchange = () => A && plan();
 $('pf').onsubmit = e => e.preventDefault();
 document.querySelectorAll('[data-al]').forEach(el => el.onchange = () => alerts.setPref(el.dataset.al, el.checked));
 $('al-perm').onclick = async () => { const r = await alerts.askPermission(); $('al-perm-st').textContent = r === 'granted' ? 'Notifikace povoleny.' : 'Notifikace: ' + r + '. Upozornění se ukážou v appce.'; };

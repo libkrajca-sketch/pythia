@@ -4,8 +4,8 @@
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
-import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC } from '../js/config.js';
-import { analyze, derivEvents, edgeStats, pythiaScore } from '../js/analysis.js';
+import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF } from '../js/config.js';
+import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
 
@@ -30,8 +30,10 @@ async function get(tf, limit = 1000, end) {
   }
   throw new Error('Binance nedostupné');
 }
-// Funding z Binance Futures – z GitHubu bývá blokovaný (451), pak bot jede bez derivátových signálů
-async function funding(startMs) {
+// Funding: Binance Futures (z GitHubu bývá blokovaný – 451), záloha OKX (BTC-USDT-SWAP, také 8h, stejná jednotka).
+// fundSrc = odkud funding je ('Binance' | 'OKX' | null).
+let fundSrc = null;
+async function fundingBinance(startMs) {
   const out = []; let start = startMs;
   for (let q = 0; q < (startMs ? 10 : 1); q++) {
     const a = await getJSON('https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000' + (start ? '&startTime=' + start : ''));
@@ -39,6 +41,22 @@ async function funding(startMs) {
     if (!startMs || a.length < 1000) break; start = a[a.length - 1].fundingTime + 1;
   }
   return out;
+}
+async function fundingOKX(startMs) {
+  const out = []; let after = '';
+  for (let q = 0; q < (startMs ? 60 : 1); q++) {           // OKX: max 100 záznamů na dotaz, stránkuje se do minulosti
+    const j = await getJSON('https://www.okx.com/api/v5/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=100' + (after ? '&after=' + after : ''));
+    if (j.code !== '0') throw new Error('OKX ' + j.code + ' ' + (j.msg || ''));
+    const a = j.data || []; if (!a.length) break;
+    a.forEach(x => out.push({ t: Math.floor(+x.fundingTime / 1000), r: +(x.realizedRate || x.fundingRate) }));
+    after = a[a.length - 1].fundingTime;
+    if (!startMs || +after <= startMs || a.length < 100) break;
+  }
+  return out.filter(x => !startMs || x.t * 1000 >= startMs).sort((a, b) => a.t - b.t);
+}
+async function funding(startMs) {
+  if (fundSrc !== 'OKX') try { const f = await fundingBinance(startMs); fundSrc = 'Binance'; return f; } catch (e) { log('funding Binance nedostupný:', e.message); }
+  const f = await fundingOKX(startMs); fundSrc = 'OKX'; return f;
 }
 
 // GitHub: paper.json v soukromém repozitáři pythia-data
@@ -85,6 +103,33 @@ async function main() {
   const PS = pythiaScore({ '4h': { A: A4h, c: c4h }, '1d': { A: A1d, c: c1d }, '1w': { A: A1w, c: c1w } }, fg, SCORE);
   const pick = computePlan(A1d, c1d, BOT.cap, 1, PS.bias).pick;
 
+  // ---- režim 'mtf': hierarchie 1W → 1D → 4H na poslední uzavřené 4H svíčce ----
+  if (BOT.mode === 'mtf') {
+    const i = c4h[c4h.length - 1].time + 14400 <= now ? c4h.length - 1 : c4h.length - 2;
+    const X = mtfPrepare(c4h, c1d, c1w, MTF, fund), MT = mtfAt(X, i, MTF), s = MT.signal, W = MT.w, D = MT.d || {};
+    const trail = { long: mtfTrail(X, i, true, MTF), short: mtfTrail(X, i, false, MTF) };
+    const tag = '1W ' + W.label + ' · 1D ' + (D.label || '—') + (D.dir ? (D.dir > 0 ? ' ↑' : ' ↓') : '');
+    let pk = null, why = null;
+    if (s && st.mtfSigT === MT.t && !st.trades.some(t => t.status === 'pending')) why = 'signál z této 4H svíčky už byl použit';
+    else if (s) {
+      // limit: příkaz u EMA20 (když je cena už za limitem, vstup tržně); potvrzení: tržně, cíle posunuté o rozdíl proti close signální svíčky
+      const lim = s.how === 'limit', through = lim && (s.L ? price <= s.entry : price >= s.entry), market = !lim || through;
+      const sh = lim ? (through ? price - s.entry : 0) : price - s.entry, entry = market ? price : s.entry, ok = s.L ? entry > s.sl : entry < s.sl;
+      if (ok) pk = { L: s.L, entry, sl: s.sl, tp1: s.tp1 + sh, tp2: s.tp2 == null ? null : s.tp2 + sh, rr: Math.abs(s.tp1 + sh - entry) / Math.abs(entry - s.sl), how: market ? 'tržně teď' : 'limitní příkaz' };
+      else why = 'signál 4H, ale cena už je za stop-lossem';
+    } else why = (MT.rule || 'bez směru') + ' · 4H: ' + ((MT.h4 && MT.h4.why) || '—');
+    const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
+    const kelly = pk ? { pct: BOT.maxRiskPct * s.risk, src: 'hierarchie, riziko ×' + s.risk } : null;
+    const note = pk ? tag + ' · ' + s.kind + ' · riziko ' + (BOT.maxRiskPct * s.risk) + ' %' + (s.trail ? ' · po cíli 1 trailing za EMA' + MTF.h4.ema[0] : '') : null;
+    const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: '4h', why, note, mode: 'mtf', trail }, BOT, now);
+    if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
+    Object.assign(res.st.last, { funding: fundOk, fundSrc, host, mtf: { w: W.label, d: D.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
+    log('cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : '4H čeká', '| →', res.st.last.why);
+    if (res.changed) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
+    if (!DRY) for (const m of res.msgs) await telegram(m); else res.msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
+    return;
+  }
+
   // edge 1D na celé historii – jednou denně, uloží se do stavu (pro Kellyho)
   let edgeNew = false;
   if (!st.edge || st.edge.day !== day) {
@@ -108,7 +153,7 @@ async function main() {
   const done = st.trades.filter(t => t.status === 'closed' && t.r != null);
   const kelly = pick ? kellyFrom(done, groups, st.edge && st.edge.rows, pick, KELLY, EDGE.minN, EDGE.mainH) : null;
   const res = botStep(st, { bars, price, score: PS, pick, kelly, tf: BOT.tf }, BOT, now);
-  res.st.last.funding = fundOk;
+  res.st.last.funding = fundOk; res.st.last.fundSrc = fundSrc;
   res.st.last.host = host;
   log('cena', Math.round(price), '| skóre', PS.score, PS.label, '| plán', pick ? (pick.L ? 'Long' : 'Short') + ' R:R ' + pick.rr.toFixed(2) : '—',
     '| Kelly', kelly ? kelly.pct.toFixed(2) + ' % (' + kelly.src + ')' : '—', '| →', res.st.last.why, '| funding', fundOk ? 'ano' : 'ne');

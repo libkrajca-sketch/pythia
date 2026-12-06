@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026)
+# Pythia – stav projektu (6. 12. 2026, 14:40)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -103,6 +103,82 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+### ▶ ODPOLEDNÍ NASAZENÍ 6. 12. 2026 – checklist (Libor)
+14:40: soubory zapsal Claude přímo do C:\Users\libkr\Documents\pythia (v3 + odpolední doplňky níže).
+1. Spustit nahrat.bat (nahraje i tools/paper-bot.yml s checkout@v5 z rána).
+2. Za 1–2 min otevřít appku na iPhonu (případně zavřít a znovu otevřít – nový service worker pythia-v20).
+   Zkontrolovat: karta „Hierarchie 1W → 1D → 4H“ ukazuje 1W / 1D / pravidlo / 4H (teď nejspíš „Extrémní volatilita – neobchodovat“).
+3. V kartě ťuknout „Backtest na celé historii“ → mělo by vyjít ~117 obchodů, ~+47 R, PF ~1,72 (drobné rozdíly = novější svíčky).
+4. GitHub → repo pythia → Actions → Pythia paper bot → Run workflow. V logu řádek „cena … | 1W … · 1D … | … | → …“, běh zelený.
+5. Karta Paper bot v appce: „● běží“, důvod z hierarchie, nové řádky „Long · Ø R“ a „Short · Ø R“.
+6. Volitelně: Telegram secrets (TELEGRAM_TOKEN, TELEGRAM_CHAT_ID) – bez nich bot obchoduje, ale nehlásí.
+7. Kdyby cokoli selhalo: v js/config.js BOT.mode = 'score' vrátí bota na původní logiku (appka zůstane s novou kartou).
+
+### Odpoledne 6. 12. (14:00–15:30) – doplněno
+- PLÁN OBCHODU bere preferovanou stranu z hierarchie (PLAN.biasFrom = 'mtf'; 'score' = jako dřív). Když hierarchie čeká,
+  žádný plán není „Preferovaný“ (štítek „Hierarchie: čekat“), druhá strana „Proti hierarchii“. computePlan(…, bias, src) v plan.js.
+- FUNDING v botovi: Binance → záloha OKX (BTC-USDT-SWAP, /api/v5/public/funding-rate-history, 8h sazba). st.last.fundSrc;
+  karta Paper bot ukazuje „funding Binance / OKX / ne“. Dostupnost OKX z GitHub Actions ověří první běh.
+- FILTR FUNDINGU (MTF.fund, vypnutý): Short se neotevře při 7denním průměru fundingu < 0 (přeplněné shorty), Long volitelně při > maxLong.
+  Backtest v appce ukáže řádky „Bez / S filtrem fundingu“ za období s historií fundingu (Binance ~4 roky, jen v telefonu).
+  → Libor: spustit backtest v appce, když „S filtrem“ vyjde lépe, zapnout MTF.fund.on = true.
+- Telegram: návod poslán (BotFather → token, getUpdates → chat id, GitHub secrets TELEGRAM_TOKEN / TELEGRAM_CHAT_ID).
+- Ověřeno: backtest beze změny (117 obch., +47 R), test filtru na syntetickém fundingu (Shorty zablokovány), DRY_RUN bota (limit u EMA20),
+  appka headless: plán „Preferovaný / Proti hierarchii“, karta hierarchie, bez chyb v konzoli. n8n přegenerováno.
+
+### Co je v nasazení (stav k 11:00)
+**Hierarchie v3 = výchozí nastavení (MTF v config.js):**
+- 1W směr → 1D jen silný trend (ADX ≥ 25) ve stejném směru → 4H limitní příkaz u EMA20 (MTF.h4.entry = 'limit'), riziko 1 %.
+- Výstup: 50 % na 1,5 R, SL na vstup, zbytek trailing za 4H EMA20 − 0,5 ATR, bez cíle 2.
+- Backtest 2018–2026: 117 obchodů (~13/rok), 46 %, Ø +0,40 R, +47,0 R, PF 1,72, propad 12,5 %;
+  do 2022 +27,2 R (PF 1,69), od 2023 +19,8 R (PF 1,76). Long 77× Ø +0,59 R, Short 40× Ø +0,04 R. Trailing 0,25–1 ATR: +39 až +51 R (stabilní).
+- Bot: limit = čekající příkaz, platí do další 4H svíčky (pak zrušen „plán zmizel“, případně nový podle nové EMA); když je cena už za limitem → tržně.
+  Ověřeno simulací 6 dní běhů po 15 min (mock Binance + mock GitHub): limit → zrušení → vstup → SL, stav se ukládá.
+
+**Vyhodnocená vylepšení (11:00):**
+1. Vstup limitem u EMA20 – PŘIJATO (lepší v obou polovinách historie i ve walk-forward).
+2. Filtr úrovní R1/S1 před cílem 1 (MTF.lvl) – naprogramováno, VYPNUTO: samostatně ubírá (−2 R), pomáhá jen v kombinaci s „jen Long“.
+3. Funding filtr – 14:40 PŘIPRAVENO (MTF.fund, vypnuto), bot má funding z OKX; rozhodne backtest v appce. OI: Binance dává jen 30 dní → zatím ne.
+4. Shorty – PONECHÁNY (Ø +0,04 R, pokrývají medvědí trh); karta bota ukazuje Long/Short zvlášť; MTF.sides = 'long' je vypne.
+   Rozhodnout po ~20 paper obchodech nebo 2 měsících.
+5. Walk-forward – tools/mtf-walkforward.mjs (8 strukturálních variant, výběr podle předchozích 2 let): 2020–2026 +49,0 R (PF 2,15) vs. pevná výchozí +25,1 R;
+   výběr nejčastěji „limit + úrovně + jen Long“ → kandidát na příští změnu, až ho potvrdí paper data. Spuštění: node tools/mtf-walkforward.mjs
+
+**Po nasazení (další týdny):**
+- Nechat bota běžet bez změn parametrů min. 4–8 týdnů / 20 obchodů, pak porovnat s backtestem (úspěšnost ~46 %, Ø R ~0,4).
+- Funding filtr: výsledek backtestu v appce → zapnout / nechat vypnutý.
+- Fáze 2 (zprávy → Claude skóre, ETF toky) – zatím odloženo, potřebuje API klíč Claude a zdroj ETF toků.
+- Rozhodnout o Shortech a filtru úrovní podle paper dat + walk-forward.
+
+**6. 12. 2026 ~10:40 – VYLEPŠENÍ HIERARCHIE v2 (Libor: „ano, zanes to do plánu“; čeká na nahrat.bat, SW pythia-v20):**
+- Trailing stop po cíli 1: 50 % na cíli 1 (1,5 R), SL na vstup, pak za 4H EMA20 − 0,5 ATR (jen ve směru zisku), bez pevného cíle 2
+  (MTF.exit { trailAtr: 0.5, tp2: false }, mtfTrail v analysis.js; bot: m.trail, tp2 = null, důvod „trailing stop“ bez 24h pauzy).
+- Jen plné situace: týden i den souhlasí + silný trend (ADX ≥ 25) → riziko 1 %; slabý trend / jeden TF bez směru → čekat (MTF.risk.half = 0).
+- Backtest v2: 103 obchodů (~11/rok), 43 %, Ø +0,34 R, +34,8 R, PF 1,57, propad 12,9 %; do 2022 +24,5 R (PF 1,69), od 2023 +11,6 R (PF 1,49).
+  Long 72× Ø +0,46 R, Short 31× Ø +0,05 R (slabé). Rok 2022 −9,2 R.
+- Ověřeno: backtest v node i v appce (mock Binance, 390 px), unit test bota (vstup → cíl 1 → posun trailingu → výstup), DRY_RUN runneru.
+- Pozor: ~20 variant testováno na stejné historii → i 2023+ je už „viděné“. Skutečný test = paper bot.
+
+**6. 12. 2026 ~10:30 – HIERARCHIE TIMEFRAMŮ 1W → 1D → 4H (čeká na nahrat.bat, SW pythia-v20):**
+- Libor (podle návrhu z ChatGPT): timeframy mají být provázané a určovat obchody, ne fungovat každý zvlášť. Detaily nechal na Claudovi.
+- analysis.js (blok @n8n): ema, rsi, adx, bands, aggregate (4H → 1D / 1W), mtfPrepare, mtfAt, mtfBacktest, btStats. Prahy v config MTF.
+  • 1W režim: close vs. EMA20 a EMA20 vs. EMA50 → Býčí / Medvědí / Neutrální = povolený směr.
+  • 1D strategie: ADX ≥ 25 trend, ≤ 20 boční trh, mezi slabý trend; volatilita (ATR/cena) ≥ 95. percentil za rok = neobchodovat.
+  • Pravidlo: týden i den souhlasí → riziko ×1 (slabý trend ×0,5); rozpor týden × den → čekat; jeden TF bez směru → ×0,5.
+  • 4H vstup v trendu: návrat k EMA20 za posledních 6 svíček + potvrzující svíčka zpět, 4H EMA20 ve směru, RSI 40–70 (Long) / 30–60 (Short);
+    SL za extrém + 0,5 ATR (1–4 ATR), cíle 1,5 R a 3 R. Boční trh (Bollinger) je naprogramovaný, ale vypnutý (MTF.risk.range = 0).
+- BACKTEST 4H od 2017 (data Binance, 1D/1W složené ze 4H, poplatky 0,04 %, 50 % na cíli 1 + BE, SL má přednost):
+  hierarchie 233 obchodů, 44 %, Ø +0,07 R, +17,3 R, PF 1,13, max. propad 11 %; do 2022 +19,7 R (PF 1,31), od 2023 −1,9 R (PF 0,97), 2026 −8,4 R.
+  Srovnání – dosavadní logika bota (trend skóre + plán 1D, bez Kelly filtru): 157 obchodů, 27 %, −14,7 R, PF 0,87, propad 33 %; od 2023 −20,6 R.
+  → hierarchie je výrazně lepší než skóre, ale od 2023 je zhruba na nule – edge není prokázaný, paper trading rozhodne.
+  Varianty (bez ladění na výsledek): bez 4H align +22 R, maxBars trend 60 +23 R, tpR 2/4 horší; boční trh −1,3 R → vypnut.
+- Appka: karta „Hierarchie 1W → 1D → 4H“ (semafor, kroky s důvodem, pravidlo, signál 4H + „Realizovat obchod“, riziko = BOT.maxRiskPct × násobek)
+  a tlačítko „Backtest na celé historii“ (stáhne 4H od 2017, statistiky, do/od 2023, tabulka strana/strategie/rok). Ověřeno headless (390 px, mock Binance).
+- Paper bot: BOT.mode = 'mtf' (výchozí) / 'score' (v1). V režimu mtf: tržní vstup na signál poslední uzavřené 4H svíčky, cíle posunuté o rozdíl ceny,
+  riziko 1 % × násobek (bez Kellyho), 1 signál = 1 obchod (st.mtfSigT), stav ve st.last.mtf. Ověřeno DRY_RUN s mock daty (4 situace).
+- n8n workflow přegenerováno (bot v n8n dál používá režim skóre – alternativa, neaktivní).
+- PŘÍŠTĚ: po nahrání ověřit kartu naživo + Run workflow (zpráva v logu „1W … · 1D …“); sbírat paper výsledky hierarchie; zvážit Telegram secrets.
+
 **6. 12. 2026 07:10 – bot přesunut na GitHub Actions (zdarma, Libor nemá placené n8n):**
 - tools/paper-bot.mjs (importuje přímo js/analysis.js, plan.js, bot.js), .github/workflows/paper-bot.yml (cron */15, Run workflow ručně),
   package.json {"type":"module"}. Secrets v repu pythia: PYTHIA_DATA_TOKEN (povinný), TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
@@ -110,6 +186,9 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Při chybě běhu pošle zprávu na Telegram. n8n workflow zůstává jako alternativa.
 
 **Na řadě: přidat secrets v repu pythia + Run workflow (README → Papírový bot), ověřit první běh, pak sbírat výsledky min. 4–8 týdnů / 20+ obchodů.**
+- 6. 12. 07:15 OVĚŘENO: GitHub Actions běh #1 zelený, paper.json vytvořen, karta v appce „● běží“ (skóre 37 Short, Kelly 0 – Průraz 60 ↓ bez edge → bez obchodu, správně).
+  Secrets: PYTHIA_DATA_TOKEN nastaven, Telegram zatím ne. tools/paper-bot.yml přepnut na checkout@v5 / setup-node@v5 (čeká na nahrat.bat).
+- PŘÍŠTĚ: do karty Paper bot doplnit „funding ano/ne“ (st.last.funding); když ne → funding z OKX. Případně Telegram secrets.
 Otevřené: funding z GitHubu nejspíš nepůjde → zvážit jiný zdroj fundingu (OKX/Bybit) nebo zápis fundingu z appky.
 Pak: porovnat paper výsledky s edge, rozhodnout o testnetu (fáze 2) a pak ostrém účtu (fáze 3).
 Pozn.: detekce pivotů dívá 5 svíček dopředu → edge je mírně optimistický; paper trading je první čistý out-of-sample test.

@@ -5,7 +5,8 @@ import { nearLevels } from './analysis.js';
 
 // @n8n-start
 // bias z Pythia skóre: 1 = Long, -1 = Short, 0 = neutrál (nic preferovaného), null = podle MA200 jako dřív
-export function computePlan(A, candles, cap, riskPct, bias = null) {
+// bias = preferovaná strana (1 / −1 / 0 = čekat / null = podle MA200), src = odkud bias je ('skóre' | 'hierarchie') – jen pro popisky
+export function computePlan(A, candles, cap, riskPct, bias = null, src = 'skóre') {
   const i = candles.length - 1, nl = nearLevels(A, candles[i].close), p = nl.p;
   const atr = A.atr[i - 1] || p * 0.03, risk = riskPct / 100, far = Math.min(PLAN.maxLevelAtr * atr, PLAN.maxLevelPct * p);
   const above = nl.above.filter(l => l.p - p <= far), below = nl.below.filter(l => p - l.p <= far);
@@ -21,7 +22,7 @@ export function computePlan(A, candles, cap, riskPct, bias = null) {
   };
   const plans = [mk(true), mk(false)];
   const pick = bias === 0 ? null : plans.find(x => x.L === bull && x.rr >= PLAN.minRR) || null;
-  plans.forEach(x => x.badge = x === pick ? 'Preferovaný' : x.rr < PLAN.minRR ? 'Slabé R:R – čekat' : bias === 0 ? 'Skóre neutrální' : 'Proti skóre');
+  plans.forEach(x => x.badge = x === pick ? 'Preferovaný' : x.rr < PLAN.minRR ? 'Slabé R:R – čekat' : bias === 0 ? (src === 'hierarchie' ? 'Hierarchie: čekat' : 'Skóre neutrální') : (src === 'hierarchie' ? 'Proti hierarchii' : 'Proti skóre'));
   return { plans, pick, bull, noLevelAbove: !above.length, noLevelBelow: !below.length };
 }
 

@@ -272,4 +272,262 @@ export function nearLevels(A, p) {
     below: A.levels.filter(l => l.p < p).sort((a, b) => b.p - a.p)
   };
 }
+
+// ======================= Hierarchie timeframů 1W → 1D → 4H =======================
+// 1W určí povolený směr (režim), 1D vybere strategii (trend / boční trh / čekat), 4H dá vstupní signál.
+// Každá nižší úroveň respektuje vyšší. Prahy v MTF (config.js). Používá jen UZAVŘENÉ svíčky.
+
+export const ema = (a, n) => {
+  const k = 2 / (n + 1), out = new Array(a.length).fill(null); let e = null, s = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (i < n - 1) { s += a[i]; continue; }
+    e = i === n - 1 ? (s + a[i]) / n : a[i] * k + e * (1 - k); out[i] = e;
+  }
+  return out;
+};
+// RSI (Wilder)
+export function rsi(C, n = 14) {
+  const out = new Array(C.length).fill(null); let g = 0, l = 0;
+  for (let i = 1; i < C.length; i++) {
+    const d = C[i] - C[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= n) { g += up / n; l += dn / n; if (i < n) continue; }
+    else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return out;
+}
+// ADX (Wilder) – síla trendu bez ohledu na směr
+export function adx(c, n = 14) {
+  const N = c.length, out = new Array(N).fill(null); let tr = 0, pd = 0, md = 0, ax = null, dxs = [];
+  for (let i = 1; i < N; i++) {
+    const h = c[i].high, l = c[i].low, pc = c[i - 1].close, upM = h - c[i - 1].high, dnM = c[i - 1].low - l;
+    const t = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)), p = upM > dnM && upM > 0 ? upM : 0, m = dnM > upM && dnM > 0 ? dnM : 0;
+    if (i <= n) { tr += t; pd += p; md += m; if (i < n) continue; }
+    else { tr = tr - tr / n + t; pd = pd - pd / n + p; md = md - md / n + m; }
+    const pdi = tr ? 100 * pd / tr : 0, mdi = tr ? 100 * md / tr : 0, dx = pdi + mdi ? 100 * Math.abs(pdi - mdi) / (pdi + mdi) : 0;
+    if (ax == null) { dxs.push(dx); if (dxs.length === n) ax = dxs.reduce((a, b) => a + b, 0) / n; }
+    else ax = (ax * (n - 1) + dx) / n;
+    out[i] = ax;
+  }
+  return out;
+}
+// Bollingerova pásma
+export function bands(C, n = 20, k = 2) {
+  const mid = sma(C, n), up = [], lo = [];
+  C.forEach((_, i) => { if (mid[i] == null) { up.push(null); lo.push(null); return; }
+    let v = 0; for (let j = i - n + 1; j <= i; j++) v += (C[j] - mid[i]) ** 2; const sd = Math.sqrt(v / n); up.push(mid[i] + k * sd); lo.push(mid[i] - k * sd); });
+  return { mid, up, lo };
+}
+// Složení 4H svíček do 1D / 1W (Binance: den od 00:00 UTC, týden od pondělí 00:00 UTC)
+export function aggregate(c, sec) {
+  const off = sec === 604800 ? 345600 : 0, out = [];
+  for (const x of c) {
+    const t = Math.floor((x.time - off) / sec) * sec + off, g = out[out.length - 1];
+    if (g && g.time === t) { g.high = Math.max(g.high, x.high); g.low = Math.min(g.low, x.low); g.close = x.close; g.volume += x.volume; }
+    else out.push({ time: t, open: x.open, high: x.high, low: x.low, close: x.close, volume: x.volume });
+  }
+  return out;
+}
+
+// Předpočítané indikátory pro všechny tři timeframy (c4 / cD / cW = svíčky 4H / 1D / 1W, rostoucí čas)
+export function mtfPrepare(c4, cD, cW, M, fund = null) {
+  const cl = c => c.map(x => x.close), C4 = cl(c4), CD = cl(cD), CW = cl(cW);
+  const atrD = atrf(cD, 14), rel = atrD.map((a, i) => a == null ? null : a / CD[i]);
+  return {
+    c4, cD, cW,
+    h4: { ef: ema(C4, M.h4.ema[0]), es: ema(C4, M.h4.ema[1]), rsi: rsi(C4, 14), atr: atrf(c4, 14), bb: bands(C4, M.range.bb, M.range.bbK) },
+    d: { ef: ema(CD, M.d.ema[0]), es: ema(CD, M.d.ema[1]), adx: adx(cD, 14), rel },
+    w: { ef: ema(CW, M.w.ema[0]), es: ema(CW, M.w.ema[1]), rsi: rsi(CW, 14) },
+    fund: fund && fund.length ? fund.slice().sort((a, b) => a.t - b.t) : null,  // funding [{t, r}] (8h sazby) – pro filtr MTF.fund
+    lv: {}  // denní úrovně podle indexu uzavřeného dne (počítá se líně, jen když je zapnutý filtr úrovní)
+  };
+}
+// Denní úrovně (shluky pivotů z analyze) k uzavřenému dni di – posledních lvl.bars dní
+function mtfLevels(X, di, M) {
+  if (X.lv[di]) return X.lv[di];
+  const sl = X.cD.slice(Math.max(0, di - M.lvl.bars + 1), di + 1);
+  return X.lv[di] = analyze(sl.concat([sl[sl.length - 1]]), { par: M.lvl.par, dur: 86400, ext: [] }).levels.map(l => l.p);
+}
+// index poslední svíčky, která je k času t uzavřená
+function lastClosed(c, dur, t) {
+  let lo = 0, hi = c.length - 1, r = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (c[m].time + dur <= t) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r;
+}
+
+// Rozhodnutí v čase uzavření 4H svíčky i. Vrací kroky W/D/4H (pro kartu), povolený směr, násobek rizika a případný signál.
+export function mtfAt(X, i, M) {
+  const { c4, cD, cW, h4, d, w } = X, now = c4[i].time + 14400, f0 = v => _nf.format(Math.round(v));
+  const out = { t: c4[i].time, w: null, d: null, h4: null, side: 0, risk: 0, sides: [], signal: null };
+  // --- 1W: režim ---
+  const wi = lastClosed(cW, 604800, now);
+  if (wi < 0 || w.es[wi] == null) { out.w = { dir: 0, label: 'málo dat', why: 'chybí 50 týdnů historie' }; return out; }
+  const wc = cW[wi].close, wf = w.ef[wi], ws = w.es[wi];
+  const wDir = wc > wf && wf > ws ? 1 : wc < wf && wf < ws ? -1 : 0;
+  out.w = { dir: wDir, label: wDir > 0 ? 'Býčí' : wDir < 0 ? 'Medvědí' : 'Neutrální', rsi: w.rsi[wi],
+    why: 'close ' + f0(wc) + (wc > wf ? ' nad' : ' pod') + ' EMA' + M.w.ema[0] + ' (' + f0(wf) + '), EMA' + M.w.ema[0] + (wf > ws ? ' nad' : ' pod') + ' EMA' + M.w.ema[1] + ' (' + f0(ws) + ')' };
+  // --- 1D: strategie ---
+  const di = lastClosed(cD, 86400, now);
+  if (di < M.d.volLook || d.adx[di] == null || d.es[di] == null) { out.d = { strat: 'none', label: 'málo dat', why: '' }; return out; }
+  const dc = cD[di].close, df = d.ef[di], ds = d.es[di], ax = d.adx[di];
+  const dDir = dc > ds && df > ds ? 1 : dc < ds && df < ds ? -1 : 0;
+  const win = d.rel.slice(di - M.d.volLook + 1, di + 1).filter(x => x != null), rank = win.filter(x => x <= d.rel[di]).length / win.length;
+  const strat = rank >= M.d.volExtreme ? 'extreme' : ax >= M.d.adxTrend ? 'trend' : ax <= M.d.adxRange ? 'range' : 'weak';
+  out.d = { strat, dir: dDir, adx: ax, volRank: rank,
+    label: { extreme: 'Extrémní volatilita', trend: 'Trend', range: 'Boční trh', weak: 'Slabý trend' }[strat],
+    why: 'ADX ' + ax.toFixed(0) + ', směr ' + (dDir > 0 ? '↑' : dDir < 0 ? '↓' : '—') + ' (EMA' + M.d.ema[0] + '/' + M.d.ema[1] + '), volatilita ' + Math.round(rank * 100) + '. percentil' };
+  // --- povolený směr a riziko ---
+  let side = 0, risk = 0, rule;
+  if (strat === 'extreme') rule = 'extrémní volatilita – neobchodovat';
+  else if (strat === 'range') {
+    out.sides = wDir ? [wDir] : [1, -1]; risk = M.risk.range;
+    rule = 'boční trh – návrat od hran pásma' + (wDir ? ', jen ' + (wDir > 0 ? 'Long' : 'Short') + ' (týden)' : ', oba směry');
+  } else {
+    if (wDir && dDir === wDir) { side = wDir; risk = strat === 'trend' ? M.risk.full : M.risk.half; rule = 'týden i den souhlasí'; }
+    else if (wDir && dDir === -wDir) rule = 'rozpor týden × den – čekat';
+    else if (wDir) { side = wDir; risk = M.risk.half; rule = 'den bez směru – poloviční riziko'; }
+    else if (dDir) { side = dDir; risk = M.risk.half; rule = 'týden neutrální – poloviční riziko'; }
+    else rule = 'bez směru';
+    if (side) out.sides = [side];
+  }
+  // filtr fundingu: průměr za posledních fund.days dní; Short se blokuje při záporném fundingu (přeplněné shorty → riziko squeeze),
+  // Long při extrémně vysokém (maxLong, null = neblokovat). Bez dat v okně se filtr neuplatní.
+  if (M.fund && M.fund.on && X.fund) {
+    const a = X.fund.filter(f => f.t <= now && f.t > now - M.fund.days * 86400);
+    if (a.length) {
+      const avg = a.reduce((x, f) => x + f.r, 0) / a.length, pf = v => (v * 100).toFixed(4).replace('.', ',') + ' %';
+      out.fund = avg;
+      if (out.sides.includes(-1) && avg < M.fund.minShort) { out.sides = out.sides.filter(x => x > 0); rule += ' – Short blokován: funding Ø ' + pf(avg); }
+      if (M.fund.maxLong != null && out.sides.includes(1) && avg > M.fund.maxLong) { out.sides = out.sides.filter(x => x < 0); rule += ' – Long blokován: funding Ø ' + pf(avg); }
+      if (!out.sides.length) side = 0;
+    }
+  }
+  if (M.sides === 'long' && out.sides.includes(-1)) { out.sides = out.sides.filter(x => x > 0); if (!out.sides.length) { side = 0; rule += ' – Short vypnutý (MTF.sides)'; } }
+  if (!(risk > 0) && out.sides.length) { out.sides = []; side = 0; rule = strat === 'range' ? 'boční trh – čekat (návraty od hran vypnuté)' : rule.replace(' – poloviční riziko', '') + ' – čekat na shodu týdne a dne v silném trendu'; }
+  out.side = side; out.risk = out.sides.length ? risk : 0; out.rule = rule;
+  // --- 4H: vstup ---
+  const atr = h4.atr[i], x = c4[i];
+  if (!out.sides.length || atr == null || h4.es[i] == null || h4.bb.lo[i] == null) { out.h4 = { why: out.sides.length ? 'málo dat' : 'nic – vyšší timeframe nepovolil obchod' }; return out; }
+  const mk = (L, sl, tp1, tp2, kind, lim) => {
+    const entry = lim ?? x.close, dist = Math.abs(entry - sl);
+    if (dist < M.h4.minSlAtr * atr) sl = L ? entry - M.h4.minSlAtr * atr : entry + M.h4.minSlAtr * atr;
+    const dd = Math.abs(entry - sl);
+    if (dd > M.h4.maxSlAtr * atr) return { why: 'stop-loss by byl moc daleko (' + (dd / atr).toFixed(1) + ' ATR)' };
+    const t1 = tp1 ?? (L ? entry + M.h4.tpR[0] * dd : entry - M.h4.tpR[0] * dd), t2 = tp2 ?? (L ? entry + M.h4.tpR[1] * dd : entry - M.h4.tpR[1] * dd);
+    const rr = Math.abs(t1 - entry) / dd;
+    if (rr < M.h4.minRR) return { why: 'cíl 1 jen ' + rr.toFixed(2).replace('.', ',') + ' R' };
+    const trail = M.exit && M.exit.trailAtr > 0 && strat !== 'range';
+    return { sig: { L, entry, sl, tp1: t1, tp2: trail && !M.exit.tp2 ? null : t2, trail, rr, kind, strat, risk: out.risk, how: lim != null ? 'limit' : 'market' } };
+  };
+  const notes = [];
+  for (const s of out.sides) {
+    const L = s > 0, from = Math.max(0, i - M.h4.pullBars + 1), seg = c4.slice(from, i + 1);
+    let r;
+    if (strat === 'range') {
+      const prevOut = L ? c4[i - 1].close < h4.bb.lo[i - 1] : c4[i - 1].close > h4.bb.up[i - 1];
+      const back = L ? x.close > h4.bb.lo[i] && x.close > x.open : x.close < h4.bb.up[i] && x.close < x.open;
+      const rs = h4.rsi[i], rsOk = L ? rs <= M.range.rsiLong : rs >= M.range.rsiShort;
+      if (!(prevOut && back && rsOk)) { notes.push((L ? 'Long' : 'Short') + ': čeká na návrat do Bollingerova pásma od ' + (L ? 'spodní' : 'horní') + ' hrany'); continue; }
+      const ext = L ? Math.min(...seg.slice(-3).map(b => b.low)) : Math.max(...seg.slice(-3).map(b => b.high));
+      r = mk(L, L ? ext - M.h4.slAtr * atr : ext + M.h4.slAtr * atr, h4.bb.mid[i], L ? h4.bb.up[i] : h4.bb.lo[i], 'Návrat od hrany pásma');
+    } else {
+      const ef = h4.ef[i], es = h4.es[i], rs = h4.rsi[i], side = L ? 'Long' : 'Short';
+      const align = !M.h4.align || (L ? ef > es : ef < es);
+      const rsOk = L ? rs >= M.h4.rsiLong[0] && rs <= M.h4.rsiLong[1] : rs >= M.h4.rsiShort[0] && rs <= M.h4.rsiShort[1];
+      if (M.h4.entry === 'limit') {
+        // limitní příkaz u EMA20: cena je nad (Long) / pod (Short) EMA20, příkaz čeká na návrat; platí do další 4H svíčky
+        const above = L ? x.close > ef * (1 + M.h4.touch) : x.close < ef * (1 - M.h4.touch);
+        if (!(align && rsOk && above)) { notes.push(side + ': ' + (!align ? '4H EMA' + M.h4.ema[0] + ' je ' + (L ? 'pod' : 'nad') + ' EMA' + M.h4.ema[1] : !rsOk ? 'RSI ' + rs.toFixed(0) + ' mimo pásmo' : 'cena je u EMA' + M.h4.ema[0] + ' – čeká na odraz')); continue; }
+        const lim = L ? ef * (1 + M.h4.touch) : ef * (1 - M.h4.touch);
+        const ext = L ? Math.min(lim, ...seg.map(b => b.low)) : Math.max(lim, ...seg.map(b => b.high));
+        r = mk(L, L ? ext - M.h4.slAtr * atr : ext + M.h4.slAtr * atr, null, null, 'Limit u EMA' + M.h4.ema[0] + ' v trendu', lim);
+      } else {
+        let touched = false; for (let j = from; j <= i; j++) if (h4.ef[j] != null && (L ? c4[j].low <= h4.ef[j] * (1 + M.h4.touch) : c4[j].high >= h4.ef[j] * (1 - M.h4.touch))) touched = true;
+        const conf = L ? x.close > ef && x.close > x.open : x.close < ef && x.close < x.open;
+        if (!(touched && conf && align && rsOk)) {
+          notes.push(side + ': ' + (!align ? '4H EMA' + M.h4.ema[0] + ' je ' + (L ? 'pod' : 'nad') + ' EMA' + M.h4.ema[1] : !touched ? 'čeká na návrat k EMA' + M.h4.ema[0] + ' (' + f0(ef) + ')' : !conf ? 'čeká na potvrzující svíčku ' + (L ? 'nad' : 'pod') + ' EMA' + M.h4.ema[0] : 'RSI ' + rs.toFixed(0) + ' mimo pásmo'));
+          continue;
+        }
+        const ext = L ? Math.min(...seg.map(b => b.low)) : Math.max(...seg.map(b => b.high));
+        r = mk(L, L ? ext - M.h4.slAtr * atr : ext + M.h4.slAtr * atr, null, null, 'Návrat k EMA' + M.h4.ema[0] + ' v trendu');
+      }
+      // filtr úrovní: denní rezistence (Long) / podpora (Short) mezi vstupem a cílem 1 → nevstupovat
+      if (r.sig && M.lvl && M.lvl.on) {
+        const g = r.sig, wall = mtfLevels(X, di, M).filter(p => L ? p > g.entry && p < g.tp1 : p < g.entry && p > g.tp1).sort((a, b) => L ? a - b : b - a)[0];
+        if (wall != null) r = { why: (L ? 'rezistence ' : 'podpora ') + f0(wall) + ' před cílem 1 (' + f0(g.tp1) + ')' };
+      }
+    }
+    if (r.sig) { out.signal = r.sig; break; }
+    notes.push((L ? 'Long' : 'Short') + ': ' + r.why);
+  }
+  out.h4 = { why: out.signal ? (out.signal.L ? 'Long' : 'Short') + ' – ' + out.signal.kind : notes.join(' · ') };
+  return out;
+}
+
+// Trailing stop po cíli 1: 4H EMA[0] ∓ trailAtr × ATR na uzavřené svíčce i (null = vypnuto / málo dat)
+export function mtfTrail(X, i, L, M) {
+  const k = M.exit && M.exit.trailAtr, e = X.h4.ef[i], a = X.h4.atr[i];
+  if (!(k > 0) || e == null || a == null) return null;
+  return L ? e - k * a : e + k * a;
+}
+
+// Backtest hierarchie na historii 4H (1D a 1W se složí ze 4H). Vstup na open další 4H svíčky, max 1 pozice,
+// riziko = MTF.bt.riskPct × násobek, část na cíli 1 + SL na vstup, zbytek trailingem za EMA20 (MTF.exit) nebo na cíli 2 / časový limit.
+// Při zásahu SL i cíle v jedné svíčce se počítá SL. Vrací obchody a statistiky (v R i v kapitálu).
+export function mtfBacktest(c4, M, opts = {}) {
+  const X = mtfPrepare(c4, aggregate(c4, 86400), aggregate(c4, 604800), M, opts.fund), T = M.bt, trades = [];
+  let eq = 1, peak = 1, mdd = 0, pos = null, cool = -1;
+  const fee = T.feePct / 100, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
+  const end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
+  const closeAt = (price, k, why) => {
+    const p = pos, part = (p.parts || 0), rest = 1 - part;
+    let pnl = (p.L ? price - p.entry : p.entry - price) * p.qty * rest - fee * (p.entry + price) * p.qty * rest + (p.pp || 0);
+    p.exit = price; p.out = c4[k].time; p.why = why; p.pnl = pnl; p.R = pnl / p.riskAmt; p.bars = k - p.k;
+    eq += pnl; peak = Math.max(peak, eq); mdd = Math.max(mdd, 1 - eq / peak); trades.push(p); pos = null;
+    if (why === 'SL') cool = k + T.coolBars;
+  };
+  for (let i = start; i < last; i++) {
+    const b = c4[i];
+    if (pos) {
+      const p = pos;
+      if (p.L ? b.low <= p.sl : b.high >= p.sl) { closeAt(p.sl, i, !p.parts ? 'SL' : p.sl === p.entry ? 'BE' : 'trailing'); continue; }
+      else {
+        if (!p.parts && (p.L ? b.high >= p.tp1 : b.low <= p.tp1)) {
+          const q = p.qty * T.partial; p.pp = (p.L ? p.tp1 - p.entry : p.entry - p.tp1) * q - fee * (p.entry + p.tp1) * q; p.parts = T.partial; p.sl = p.entry;
+        }
+        const tl = p.parts ? mtfTrail(X, i, p.L, M) : null;
+        if (tl != null && (p.L ? tl > p.sl : tl < p.sl)) p.sl = tl;               // po uzavření svíčky – platí od další
+        const mb = T.maxBars[p.strat === 'range' ? 'range' : 'trend'];
+        if (p.parts && p.tp2 != null && (p.L ? b.high >= p.tp2 : b.low <= p.tp2)) closeAt(p.tp2, i, 'TP2');
+        else if (mb && i - p.k >= mb) closeAt(b.close, i, 'čas');
+      }
+    }
+    if (pos || i < cool) continue;
+    const r = mtfAt(X, i, M), s = r.signal;
+    if (!s) continue;
+    const nx = c4[i + 1];
+    if (s.how === 'limit' && !(s.L ? nx.low <= s.entry : nx.high >= s.entry)) continue;   // limit se nenaplnil
+    const entry = s.how === 'limit' ? (s.L ? Math.min(nx.open, s.entry) : Math.max(nx.open, s.entry)) : nx.open, dd = Math.abs(entry - s.sl);
+    if (s.L ? entry <= s.sl : entry >= s.sl) continue;
+    const riskAmt = eq * T.riskPct / 100 * s.risk, qty = Math.min(riskAmt / dd, eq * T.maxLev / entry);
+    const shift = s.how === 'limit' || s.kind.startsWith('Návrat od') ? 0 : entry - s.entry;
+    pos = { k: i + 1, in: nx.time, L: s.L, strat: s.strat, kind: s.kind, wDir: r.w.dir, risk: s.risk, entry, sl: s.sl, tp1: s.tp1 + shift, tp2: s.tp2 == null ? null : s.tp2 + shift, qty, riskAmt: qty * dd };
+    if (s.L ? pos.tp1 <= entry : pos.tp1 >= entry) { pos = null; continue; }
+    i++; // vstup na open i+1 → tuto svíčku vyhodnotit hned
+    const b2 = c4[i], p = pos;
+    if (p.L ? b2.low <= p.sl : b2.high >= p.sl) closeAt(p.sl, i, 'SL');
+  }
+  if (pos) closeAt(c4[last].close, last, 'konec');
+  return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };
+}
+// Statistiky obchodů (R a kapitál). eq = konečný kapitál (start 1), mdd = max. propad (0–1)
+export function btStats(tr, eq, mdd, from, to) {
+  const s = a => a.reduce((x, y) => x + y, 0), win = tr.filter(t => t.pnl > 0), loss = tr.filter(t => t.pnl <= 0);
+  const g = s(win.map(t => t.R)), l = -s(loss.map(t => t.R)), yrs = (to - from) / 31557600;
+  const grp = key => { const m = {}; tr.forEach(t => { const k = key(t); (m[k] = m[k] || []).push(t); });
+    return Object.entries(m).map(([k, a]) => ({ k, n: a.length, win: a.filter(t => t.pnl > 0).length / a.length, R: s(a.map(t => t.R)), avgR: s(a.map(t => t.R)) / a.length })); };
+  return { n: tr.length, win: tr.length ? win.length / tr.length : 0, avgR: tr.length ? s(tr.map(t => t.R)) / tr.length : 0, totalR: s(tr.map(t => t.R)),
+    pf: l ? g / l : null, eq, ret: eq - 1, cagr: yrs > 0 && eq > 0 ? eq ** (1 / yrs) - 1 : 0, mdd, perYear: tr.length / (yrs || 1),
+    bySide: grp(t => t.L ? 'Long' : 'Short'), byStrat: grp(t => t.strat), byYear: grp(t => new Date(t.in * 1000).getUTCFullYear()) };
+}
 // @n8n-end

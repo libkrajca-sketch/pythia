@@ -17,8 +17,9 @@ export const PAR = {
 // Plán obchodu (doladíme)
 // maxLevelAtr / maxLevelPct = úroveň dál než tolik ATR nebo procent od ceny se pro plán ignoruje (nereálný vstup/cíl)
 // fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
+// biasFrom = odkud plán bere preferovanou stranu: 'mtf' (hierarchie 1W → 1D → 4H; čekat = žádný preferovaný) nebo 'score' (Pythia skóre)
 // clickSnap = ťuknutí do grafu do této vzdálenosti od úrovně (podíl ceny) se přichytí k úrovni
-export const PLAN = { clickSnap: 0.02, minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+export const PLAN = { biasFrom: 'mtf', clickSnap: 0.02, minRR: 1.5, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
 
 // Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
 // recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp (6 = starší bez popisků)
@@ -82,9 +83,43 @@ export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh
 // maxRiskPct = strop rizika na obchod (Kelly ¼ ho nepřekročí), maxLev = max. hodnota pozice / kapitál, maxOpen = max. současných pozic,
 // partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,
 // dayLossPct / weekLossPct = limit ztráty za 24 h / 7 dní (z počátečního kapitálu), maxDDPct = propad kapitálu, kdy se bot zastaví úplně,
+// mode = 'mtf' (hierarchie 1W → 1D → 4H, riziko = maxRiskPct × MTF.risk, bez Kellyho) nebo 'score' (Pythia skóre + plán 1D + Kelly ¼, verze v1),
 // heartbeatH = jak často uložit stav i bez změny, feePct = poplatek za stranu v %, maxHistory / maxLog = kolik obchodů / záznamů držet
-export const BOT = { enabled: true, cap: 1000, tf: '1d', maxRiskPct: 1, maxLev: 3, maxOpen: 1, partialPct: 50, cooldownH: 24,
+export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct: 1, maxLev: 3, maxOpen: 1, partialPct: 50, cooldownH: 24,
   dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, feePct: 0.04, maxHistory: 500, maxLog: 200 };
+
+// Hierarchie timeframů 1W → 1D → 4H (mtfAt / mtfBacktest v analysis.js).
+// w: týdenní režim – close vs. EMA[0] a EMA[0] vs. EMA[1] → Býčí / Medvědí / Neutrální (povolený směr).
+// d: denní strategie – ADX ≥ adxTrend = trend, ≤ adxRange = boční trh, mezi = slabý trend; volatilita (ATR/cena) v percentilu ≥ volExtreme
+//    za posledních volLook dní = neobchodovat. Směr dne = close a EMA[0] vůči EMA[1].
+// h4: vstup v trendu = návrat k EMA[0] (touch = tolerance) za posledních pullBars svíček + potvrzující svíčka zpět ve směru,
+//    align = 4H EMA[0] musí být ve směru obchodu, RSI v pásmu; SL za extrém + slAtr × ATR (min minSlAtr, max maxSlAtr), cíle tpR × riziko.
+// range: boční trh = návrat do Bollingerových pásem (bb, bbK) s RSI ≤ rsiLong / ≥ rsiShort, cíl 1 = střed pásma, cíl 2 = protější hrana.
+// risk: násobek rizika – full (týden i den souhlasí v trendu), half (slabý trend / jeden TF bez směru; 0 = jen plné situace – od 6. 12. 2026,
+//    jediná varianta kladná i od 2023: PF 1,49), range (boční trh; 0 = vypnuto –
+//    backtest 2018–2026: −1,3 R za 36 obchodů, proto zatím jen čekat; 0.5 = zapnout návraty od hran pásma).
+// h4.entry: 'confirm' = vstup po potvrzující svíčce (tržně), 'limit' = limitní příkaz u EMA[0] + touch, platí do další 4H svíčky
+//    (od 6. 12. 2026 'limit': backtest +47 R / PF 1,72 místo +35 R / 1,57, lepší v obou polovinách historie i ve walk-forward).
+// sides: 'long' = Short vypnutý (Short v backtestu Ø +0,04 R – zatím ponechán, rozhodnou paper výsledky).
+// lvl: filtr úrovní – on = nevstupovat, když denní úroveň (analyze, posledních bars dní) leží mezi vstupem a cílem 1 (backtest: bez přínosu → vypnuto).
+// fund: filtr fundingu (8h sazba, průměr za days dní) – Short se neotevře, když je průměr < minShort (přeplněné shorty → squeeze;
+//    edge 2022–2026: záporný funding 17×, cena pak rostla v 71 %), Long když > maxLong (null = nikdy). Vypnuto, dokud ho nepotvrdí
+//    backtest v appce (karta Hierarchie → Backtest ukáže řádek „Filtr fundingu“, historie fundingu z Binance ~4 roky).
+// exit: po cíli 1 se SL posouvá za 4H EMA[0] − trailAtr × ATR (jen ve směru zisku); tp2 = false → žádný pevný cíl 2, zbytek jede trailingem
+//    (backtest 2018–2026: +45 R místo +16 R, stabilní pro trailAtr 0,25–1). trailAtr = 0 → vypnuto, cíl 2 = tpR[1].
+// bt: backtest – riskPct = riziko na obchod při násobku 1, partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
+export const MTF = {
+  sides: 'both',
+  w: { ema: [20, 50] },
+  d: { ema: [20, 50], adxTrend: 25, adxRange: 20, volExtreme: 0.95, volLook: 365 },
+  h4: { entry: 'limit', ema: [20, 50], touch: 0.003, pullBars: 6, align: true, rsiLong: [40, 70], rsiShort: [30, 60], slAtr: 0.5, minSlAtr: 1, maxSlAtr: 4, tpR: [1.5, 3], minRR: 1 },
+  range: { bb: 20, bbK: 2, rsiLong: 40, rsiShort: 60 },
+  risk: { full: 1, half: 0, range: 0 },
+  exit: { trailAtr: 0.5, tp2: false },
+  lvl: { on: false, bars: 500, par: PAR['1d'] },
+  fund: { on: false, days: 7, minShort: 0, maxLong: null },
+  bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
+};
 
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
