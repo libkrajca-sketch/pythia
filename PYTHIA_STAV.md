@@ -103,6 +103,12 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 2026 16:10 (SW pythia-v26):**
+- Karta Bot → „Backtest vs. realita“ (od MTF.expect.since = 6. 12.): obchodů vs. čekaných (12,8/rok), úspěšnost a Ø R proti backtestu
+  (46 %, +0,40 R) s pásmem „norma“ = ±2 směrodatné chyby (sdR 1,97 R); do 10 obchodů „málo dat“. Hodnoty v MTF.expect.
+- Zprávy: Bitcoin Magazine RSS funguje, jen o víkendu nemá titulky za 24 h → když je titulků < 15, okno 48 h (NEWS.lookMaxH);
+  dekódování číselných HTML entit (&#8217; apod.) v titulcích.
+
 **6. 12. 2026 15:50 – NASAZOVÁNÍ PŘÍMO Z CLAUDA:** Claude GitHub App nainstalovaná na pythia + pythia-data. Claude teď commituje a pushuje
 přímo do repa (bez nahrat.bat a bez zapnutého PC). Na PC před vlastní úpravou vždy nejdřív git pull (nahrat.bat to dělá).
 

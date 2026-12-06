@@ -121,6 +121,9 @@ export const MTF = {
   exit: { trailAtr: 0.5, tp2: false },
   lvl: { on: false, bars: 500, par: PAR['1d'] },
   fund: { on: true, days: 7, minShort: 0, maxLong: null },
+  // expect = co čekat od paper bota podle backtestu (2018–2026, 117 obchodů) – karta Bot porovnává s realitou;
+  // sdR = směrodatná odchylka R jednoho obchodu (pro pásmo „ještě v normě“ = průměr ± 2 · sdR / √n), since = od kdy bot jede podle hierarchie
+  expect: { win: 0.46, avgR: 0.40, pf: 1.72, perYear: 12.8, mdd: 0.125, sdR: 1.97, since: '2026-12-06', minN: 10 },
   bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
@@ -131,10 +134,10 @@ export const MTF = {
 export const ETF = { path: 'etf.json', src: 'https://www.tftc.io/bitcoin-etf-flows/data.json', checkH: 6, bigDay: 500e6, gap: 3, week: 2e9, weekDays: 5,
   credit: 'Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0' };
 
-// Zprávy → Claude skóre. Paper bot jednou denně (po hourUTC) stáhne titulky z RSS (feeds), Claude (model) je ohodnotí
+// Zprávy → Claude skóre. Paper bot jednou denně (po hourUTC) stáhne titulky z RSS (feeds) za lookH hodin (když jich je < minItems, za lookMaxH), Claude (model) je ohodnotí
 // od −2 (silně negativní pro cenu BTC) do +2 (silně pozitivní) a uloží do pythia-data/<path> (historie keepDays dní).
 // Potřebuje GitHub secret ANTHROPIC_API_KEY; bez něj se krok přeskočí. Značka v grafu (vrstva Fundament) při |skóre| ≥ minAbs.
-export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6, maxItems: 40, lookH: 24, keepDays: 180, minAbs: 1,
+export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6, maxItems: 40, lookH: 24, lookMaxH: 48, minItems: 15, keepDays: 180, minAbs: 1,
   feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
 
 // Upozornění – výchozí nastavení

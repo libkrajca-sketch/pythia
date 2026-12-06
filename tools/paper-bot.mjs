@@ -123,7 +123,7 @@ async function ghPut(path, data, sha, message) {
 }
 
 // --- Zprávy → Claude skóre (jednou denně po NEWS.hourUTC, jen s ANTHROPIC_API_KEY) ---
-const unx = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+const unx = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).trim();
 async function rss(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0 pythia-bot' } });
   if (!r.ok) throw new Error(r.status + ' ' + url);
@@ -140,8 +140,9 @@ async function updateNews(st) {
   st.newsDay = day; newsChanged = true;   // jeden pokus denně (i při chybě)
   try {
     const all = (await Promise.allSettled(NEWS.feeds.map(rss))).flatMap(p => p.status === 'fulfilled' ? p.value : (log('RSS:', p.reason.message), []));
-    const seen = new Set(), items = all.filter(i => i.t >= now - NEWS.lookH * 3600 && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase()))
-      .sort((a, b) => b.t - a.t).slice(0, NEWS.maxItems);
+    // titulky za lookH hodin; když je jich málo (víkend), okno se prodlouží na lookMaxH
+    const pick = h => { const seen = new Set(); return all.filter(i => i.t >= now - h * 3600 && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase())).sort((a, b) => b.t - a.t).slice(0, NEWS.maxItems); };
+    let items = pick(NEWS.lookH); if (items.length < NEWS.minItems) items = pick(NEWS.lookMaxH);
     if (!items.length) throw new Error('žádné titulky za posledních ' + NEWS.lookH + ' h');
     const prompt = 'Jsi analytik kryptotrhu. Níže jsou titulky zpráv za posledních 24 hodin (index. [zdroj] titulek).\n' +
       'Ohodnoť, jak pravděpodobně ovlivní cenu Bitcoinu v příštích dnech: −2 silně negativně, −1 negativně, 0 neutrálně, +1 pozitivně, +2 silně pozitivně.\n' +

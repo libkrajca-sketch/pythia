@@ -28,6 +28,28 @@ const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
 let evLimit = UI.eventsShown, draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
 
+/* ---------- Backtest vs. realita (paper bot v režimu hierarchie) ---------- */
+function botVsBacktest(tr) {
+  const E = MTF.expect, since = Date.parse(E.since + 'T00:00:00Z') / 1000;
+  const done = tr.filter(t => t.status === 'closed' && t.r != null && (t.closedAt || t.createdAt) >= since), n = done.length;
+  const days = Math.max(1, (Date.now() / 1000 - since) / 86400), expN = E.perYear * days / 365;
+  const win = n ? done.filter(t => t.pnl > 0).length / n : null, avgR = n ? done.reduce((a, t) => a + t.r, 0) / n : null;
+  const gw = done.filter(t => t.r > 0).reduce((a, t) => a + t.r, 0), gl = -done.filter(t => t.r <= 0).reduce((a, t) => a + t.r, 0);
+  const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => v == null ? '—' : Math.round(v * 100) + ' %';
+  const bandR = n ? 2 * E.sdR / Math.sqrt(n) : null, bandW = n ? 2 * Math.sqrt(E.win * (1 - E.win) / n) : null;
+  const judge = (v, exp, band) => v == null || n < E.minN ? '<span class="note">málo dat</span>' : v < exp - band ? '<span class="dn">pod normou</span>' : v > exp + band ? '<span class="up">nad normou</span>' : '<span class="up">v normě</span>';
+  const cell = (v, verdict) => v + (verdict ? '<div class="note" style="white-space:normal">' + verdict + '</div>' : '');
+  const rows = [
+    ['Obchodů', cell(String(n), 'čekáno ~' + expN.toFixed(1)), '~' + E.perYear.toFixed(0) + ' / rok'],
+    ['Úspěšnost', cell(pc(win), judge(win, E.win, bandW) + (n ? ' · norma ' + pc(Math.max(0, E.win - bandW)) + '–' + pc(Math.min(1, E.win + bandW)) : '')), pc(E.win)],
+    ['Ø R', cell(f2(avgR), judge(avgR, E.avgR, bandR) + (n ? ' · norma ' + f2(E.avgR - bandR) + ' až ' + f2(E.avgR + bandR) : '')), f2(E.avgR)],
+    ['Profit factor', gl ? f2(gw / gl) : '—', f2(E.pf)]
+  ];
+  return '<h3 class="sub">Backtest vs. realita <span class="note">(od ' + dstr(since) + ')</span></h3><table class="ttab bvs"><thead><tr><th>Metrika</th><th>Bot</th><th>Backtest</th></tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>' +
+    '<p class="note" style="margin:6px 0 10px">Norma = pásmo, kam se výsledek vejde i při smůle / štěstí (±2 směrodatné chyby). Do ' + E.minN + ' obchodů se nehodnotí. Jeden obchod má rozptyl ~' + f2(E.sdR) + ' R, takže spolehlivý závěr dá až 30+ obchodů.</p>';
+}
+
 /* ---------- pravítko: cena v místě ťuknutí vs. aktuální cena a předchozí ťuknutí ---------- */
 let lastTap = null;
 function rulerLine(px) {
@@ -476,6 +498,7 @@ function renderBot() {
     ['Profit factor', st.pf == null ? '—' : st.pf.toFixed(2).replace('.', ',')], ...[true, false].map(L => { const a = tr.filter(t => t.status === 'closed' && t.L === L && t.r != null), m = a.length ? a.reduce((x, t) => x + t.r, 0) / a.length : null;
       return [(L ? 'Long' : 'Short') + ' · Ø R', a.length ? '<span class="' + (m >= 0 ? 'up' : 'dn') + '">' + m.toFixed(2).replace('.', ',') + '</span> <span class="note">' + a.length + '×</span>' : '—']; }), ['Max. propad', st.count ? '<span class="dn">' + usd(-st.maxDD) + '</span>' : '—'], ['Nejdelší série ztrát', st.count ? st.maxStreak : '—']
   ].map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
+  $('bot-vs').innerHTML = BOT.mode === 'mtf' ? botVsBacktest(tr) : '';
   $('bot-eq').innerHTML = equity(st, BS.cap0);
   $('bot-act').innerHTML = act.length ? act.map(t => {
     const lv = t.status === 'open' ? pnlOf(t, p) + realized(t) : null;
