@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS, STRATS } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents, mtfMerge, mtfDur, mtfLbl } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
@@ -28,9 +28,23 @@ const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
 let evLimit = UI.eventsShown, draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
 
+/* ---------- Porovnání strategií (každá má vlastní papírový účet) ---------- */
+function stratCompare() {
+  const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => v == null ? '—' : Math.round(v * 100) + ' %';
+  const rows = STRATS.map(x => {
+    const st = BSall[x.id], tr = (st && st.trades) || [], s = statsOf(tr), E = SM(x).expect, act = tr.some(t => t.status === 'open' || t.status === 'pending');
+    const eq = st ? st.cap0 + s.pnl : null;
+    return '<tr' + (x.id === selStrat ? ' class="sel"' : '') + '><td>' + esc(x.short) + (act ? ' <span class="up">●</span>' : '') + '</td><td>' + s.count + '</td><td>' + pc(s.winRate) + '</td><td>' +
+      (s.avgR == null ? '—' : '<span class="' + (s.avgR >= 0 ? 'up' : 'dn') + '">' + f2(s.avgR) + '</span>') + '<div class="note">BT ' + f2(E.avgR) + '</div></td><td>' +
+      (eq == null ? '<span class="note">zatím nic</span>' : '<span class="' + (s.pnl >= 0 ? 'up' : 'dn') + '">' + usd(eq) + '</span>') + '</td></tr>';
+  }).join('');
+  return '<h3 class="sub" style="margin-top:0">Porovnání strategií</h3><table class="ttab bvs"><thead><tr><th>Strat.</th><th>Obch.</th><th>Úsp.</th><th>Ø R</th><th>Kapitál</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p class="note" style="margin:6px 0 10px">BT = očekávání z backtestu. ● = otevřená pozice nebo čekající příkaz. Detail strategie vyber níže.</p>';
+}
+
 /* ---------- Backtest vs. realita (paper bot v režimu hierarchie) ---------- */
 function botVsBacktest(tr) {
-  const E = MTF.expect, since = Date.parse(E.since + 'T00:00:00Z') / 1000;
+  const E = SM().expect, since = Date.parse(E.since + 'T00:00:00Z') / 1000;
   const done = tr.filter(t => t.status === 'closed' && t.r != null && (t.closedAt || t.createdAt) >= since), n = done.length;
   const days = Math.max(1, (Date.now() / 1000 - since) / 86400), expN = E.perYear * days / 365;
   const win = n ? done.filter(t => t.pnl > 0).length / n : null, avgR = n ? done.reduce((a, t) => a + t.r, 0) / n : null;
@@ -70,6 +84,16 @@ document.querySelector('.ctools').onclick = e => {
     view.touchPan(on); setTimeout(() => view.home(), 60);
   }
 };
+
+/* ---------- strategie (STRATS v configu) ---------- */
+let selStrat = STRATS.some(x => x.id === store.get('pythia.strat')) ? store.get('pythia.strat') : STRATS[0].id;
+const curS = () => STRATS.find(x => x.id === selStrat) || STRATS[0];
+const SM = (S = curS()) => mtfMerge(MTF, S.over);
+function stratChips(id) {
+  $(id).innerHTML = STRATS.length < 2 ? '' : STRATS.map(x => '<button type="button" data-strat="' + x.id + '" aria-pressed="' + (x.id === selStrat) + '">' + esc(x.name) + '</button>').join('');
+}
+function setStrat(id) { selStrat = id; store.set('pythia.strat', id); stratChips('mtf-strats'); stratChips('bot-strats'); computeMtf(); renderBot(); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-strat]'); if (b) setStrat(b.dataset.strat); });
 
 /* ---------- záložky a sbalitelné karty ---------- */
 function goTab(t) {
@@ -307,31 +331,40 @@ function computeScore() {
 
 /* ---------- hierarchie 1W → 1D → 4H ---------- */
 function computeMtf() {
-  const c4 = tf === '4h' ? candles : cache['4h'], cW = tf === '1w' ? candles : cache['1w'];
-  if (!c4 || !cW || !daily.length) { MT = null; renderMtf(); return; }
-  const now = Date.now() / 1000, i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
-  MT = mtfAt(mtfPrepare(c4, daily, cW, MTF, DV && DV.fund), i, MTF);
+  stratChips('mtf-strats');
+  const S = curS(), M = SM(S), D = mtfDur(M), cW = tf === '1w' ? candles : cache['1w'];
+  const cLo = S.lo === '4h' ? (tf === '4h' ? candles : cache['4h']) : stratCache[S.lo];
+  if (S.lo !== '4h' && !cLo) { MT = null; renderMtf(); loadStratTF(S.lo); return; }
+  if (!cLo || !cW || !daily.length) { MT = null; renderMtf(); return; }
+  const now = Date.now() / 1000, i = cLo[cLo.length - 1].time + D.lo <= now ? cLo.length - 1 : cLo.length - 2;
+  MT = mtfAt(mtfPrepare(cLo, daily, cW, M, DV && DV.fund), i, M); MT.lb = mtfLbl(M);
   renderMtf(); if (A && PLAN.biasFrom === 'mtf') plan();
+}
+// svíčky vstupního TF dalších strategií (např. 1H) – načtou se jednou, pak se počítá znovu
+const stratCache = {}, stratLoading = {};
+async function loadStratTF(t) {
+  if (stratLoading[t] || !live) return; stratLoading[t] = true;
+  try { stratCache[t] = await fetchKlines(t); computeMtf(); } catch (e) {} stratLoading[t] = false;
 }
 function renderMtf() {
   const dirCls = d => d > 0 ? 'up' : d < 0 ? 'dn' : '', arrow = d => d > 0 ? '▲' : d < 0 ? '▼' : '■';
-  if (!MT) { $('mtf-steps').innerHTML = '<li class="note">Čekám na data 4H a 1W…</li>'; $('mtf-tf').innerHTML = ''; $('mtf-sig').innerHTML = ''; return; }
-  const W = MT.w, D = MT.d || {}, H = MT.h4 || {}, sideTxt = MT.sides.length ? MT.sides.map(s => s > 0 ? 'Long' : 'Short').join(' i ') : 'nic';
-  $('mtf-tf').innerHTML = '<span class="light ' + dirCls(W.dir) + '">1W ' + arrow(W.dir) + '</span><span class="light ' + dirCls(D.dir) + '">1D ' + (D.label || '…') + '</span>' +
-    '<span class="light ' + (MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '') + '">4H ' + (MT.signal ? (MT.signal.L ? 'vstup ▲' : 'vstup ▼') : 'čeká') + '</span>';
+  if (!MT) { $('mtf-steps').innerHTML = '<li class="note">' + (live ? 'Načítám data strategie…' : 'Strategie s jiným vstupním TF potřebuje živá data.') + '</li>'; $('mtf-tf').innerHTML = ''; $('mtf-sig').innerHTML = ''; return; }
+  const Lb = MT.lb || mtfLbl(MTF), W = MT.w, D = MT.d || {}, H = MT.h4 || {}, sideTxt = MT.sides.length ? MT.sides.map(s => s > 0 ? 'Long' : 'Short').join(' i ') : 'nic';
+  $('mtf-tf').innerHTML = '<span class="light ' + dirCls(W.dir) + '">' + Lb.hi + ' ' + arrow(W.dir) + '</span><span class="light ' + dirCls(D.dir) + '">' + Lb.mid + ' ' + (D.label || '…') + '</span>' +
+    '<span class="light ' + (MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '') + '">' + Lb.lo + ' ' + (MT.signal ? (MT.signal.L ? 'vstup ▲' : 'vstup ▼') : 'čeká') + '</span>';
   const li = (k, a, b, cls, why) => '<li><span><b>' + k + '</b>' + esc(a) + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</span><b class="' + cls + '">' + esc(b) + '</b></li>';
   $('mtf-steps').innerHTML =
-    li('1W', 'Režim – povolený směr', W.label, dirCls(W.dir), W.why) +
-    li('1D', 'Strategie', D.label || '—', D.strat === 'extreme' ? 'dn' : dirCls(D.dir), D.why) +
+    li(Lb.hi, 'Režim – povolený směr', W.label, dirCls(W.dir), W.why) +
+    li(Lb.mid, 'Strategie', D.label || '—', D.strat === 'extreme' ? 'dn' : dirCls(D.dir), D.why) +
     li('→', 'Pravidlo: ' + (MT.rule || '—'), sideTxt + (MT.risk ? ' · riziko ×' + String(MT.risk).replace('.', ',') : ''), MT.sides.length === 1 ? dirCls(MT.sides[0]) : '', '') +
-    li('4H', 'Vstup', MT.signal ? 'signál' : 'čekat', MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '', H.why);
+    li(Lb.lo, 'Vstup', MT.signal ? 'signál' : 'čekat', MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '', H.why);
   const s = MT.signal; mtfSig = null;
   if (!s) { $('mtf-sig').innerHTML = ''; return; }
   const cap = +$('cap').value || 0, riskPct = BOT.maxRiskPct * s.risk, d = Math.abs(s.entry - s.sl), qty = cap * riskPct / 100 / d;
   const ref2 = s.tp2 ?? (s.L ? s.entry + MTF.h4.tpR[1] * d : s.entry - MTF.h4.tpR[1] * d);
   mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: ref2, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: s.rr, risk: cap * riskPct / 100, how: s.how === 'limit' && (s.L ? price() > s.entry : price() < s.entry) ? 'limitní příkaz' : 'tržně teď' };
   $('mtf-sig').innerHTML = '<div class="mtfsig on"><b class="' + (s.L ? 'up' : 'dn') + '">' + (s.L ? 'Long' : 'Short') + '</b> · ' + esc(s.kind) +
-    '<div class="note">' + (s.how === 'limit' ? 'Limitní příkaz ' + usd(s.entry) + ' (platí do další 4H svíčky)' : 'Vstup ~' + usd(s.entry)) + ' · SL ' + usd(s.sl) + ' · cíl 1 ' + usd(s.tp1) + (s.tp2 == null ? ' (' + Math.round(MTF.bt.partial * 100) + ' %), pak SL na vstup a trailing za 4H EMA' + MTF.h4.ema[0] + ' − ' + String(MTF.exit.trailAtr).replace('.', ',') + ' ATR' : ' · cíl 2 ' + usd(s.tp2)) + ' · R:R ' + s.rr.toFixed(2).replace('.', ',') + ' · riziko ' + String(riskPct).replace('.', ',') + ' % kapitálu</div>' +
+    '<div class="note">' + (s.how === 'limit' ? 'Limitní příkaz ' + usd(s.entry) + ' (platí do další ' + Lb.lo + ' svíčky)' : 'Vstup ~' + usd(s.entry)) + ' · SL ' + usd(s.sl) + ' · cíl 1 ' + usd(s.tp1) + (s.tp2 == null ? ' (' + Math.round(MTF.bt.partial * 100) + ' %), pak SL na vstup a trailing za ' + Lb.lo + ' EMA' + MTF.h4.ema[0] + ' − ' + String(MTF.exit.trailAtr).replace('.', ',') + ' ATR' : ' · cíl 2 ' + usd(s.tp2)) + ' · R:R ' + s.rr.toFixed(2).replace('.', ',') + ' · riziko ' + String(riskPct).replace('.', ',') + ' % kapitálu</div>' +
     '<div class="row2" style="margin-top:8px"><button class="btn primary" type="button" id="mtf-trade">Realizovat obchod</button></div></div>';
 }
 /* ---------- ETF toky (data ukládá paper bot do pythia-data/etf.json) ---------- */
@@ -373,24 +406,25 @@ async function loadNews() {
 
 async function runMtfBt() {
   if (!live) { $('mtf-bt-st').textContent = 'Backtest běží jen na živém webu (potřebuje historii z Binance).'; return; }
-  $('mtf-run').disabled = true; $('mtf-bt-st').textContent = 'Stahuji 4H historii od 2017 (~20 dotazů) a počítám…';
+  const ST = curS(), MM = SM(ST), nB = ST.btBars || 25000;
+  $('mtf-run').disabled = true; $('mtf-bt-st').textContent = ST.name + ': stahuji ' + ST.lo.toUpperCase() + ' historii (~' + Math.ceil(nB / 1000) + ' dotazů) a počítám…';
   try {
-    const c4 = await fetchKlinesAll('4h', 25000), cut = Date.UTC(2023, 0, 1) / 1000;
-    const r = mtfBacktest(c4, MTF, { fund: DV && DV.fund }), a = mtfBacktest(c4, MTF, { to: cut, fund: DV && DV.fund }).stats, b = mtfBacktest(c4, MTF, { from: cut, fund: DV && DV.fund }).stats, S = r.stats;
+    const c4 = await fetchKlinesAll(ST.lo, nB), cut = ST.lo === '4h' ? Date.UTC(2023, 0, 1) / 1000 : Math.round((c4[0].time + c4[c4.length - 1].time) / 2 / 86400) * 86400;
+    const r = mtfBacktest(c4, MM, { fund: DV && DV.fund }), a = mtfBacktest(c4, MM, { to: cut, fund: DV && DV.fund }).stats, b = mtfBacktest(c4, MM, { from: cut, fund: DV && DV.fund }).stats, S = r.stats;
     const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
     // filtr fundingu: porovnání bez / s filtrem jen za období, kdy je historie fundingu
     let fr = [];
     if (DV && DV.fund && DV.fund.length > 300) {
-      const f0 = DV.fund[0].t + 86400 * 8, on = { ...MTF, fund: { ...MTF.fund, on: true } }, off = { ...MTF, fund: { ...MTF.fund, on: false } };
+      const f0 = DV.fund[0].t + 86400 * 8, on = { ...MM, fund: { ...MM.fund, on: true } }, off = { ...MM, fund: { ...MM.fund, on: false } };
       const x0 = mtfBacktest(c4, off, { from: f0, fund: DV.fund }).stats, x1 = mtfBacktest(c4, on, { from: f0, fund: DV.fund }).stats;
       fr = [['Bez filtru fundingu <span class="note">od ' + dstr(f0) + '</span>', sg(x0.totalR, f2(x0.totalR) + ' R') + ' <span class="note">' + x0.n + '× PF ' + f2(x0.pf) + '</span>'],
         ['S filtrem fundingu', sg(x1.totalR, f2(x1.totalR) + ' R') + ' <span class="note">' + x1.n + '× PF ' + f2(x1.pf) + (MTF.fund.on ? ' · zapnutý' : ' · vypnutý') + '</span>']];
     }
-    $('mtf-bt-st').textContent = c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, ' +
-      Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MTF.exit.trailAtr > 0 ? 'trailing za 4H EMA' + MTF.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
+    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček ' + ST.lo.toUpperCase() + ' (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, ' +
+      Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MM.exit.trailAtr > 0 ? 'trailing za ' + ST.lo.toUpperCase() + ' EMA' + MM.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
-      ['Do 2022', sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od 2023', sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>'], ...fr]
+      ['Do ' + dstr(cut), sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od ' + dstr(cut), sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>'], ...fr]
       .map(([x, y]) => '<div><span>' + x + '</span><b>' + y + '</b></div>').join('');
     const L = ['Skupina', 'Počet', 'Úsp.', 'Ø R', 'Σ R'], nm = { trend: 'Trend', weak: 'Slabý trend', range: 'Boční trh' };
     const rows = [...S.bySide, ...S.byStrat.map(x => ({ ...x, k: nm[x.k] || x.k })), ...S.byYear.map(x => ({ ...x, k: 'Rok ' + x.k }))];
@@ -466,20 +500,23 @@ function renderEdge() {
 }
 
 /* ---------- papírový bot (běží na GitHub Actions, tady jen čtení paper.json) ---------- */
-let BS = null, botErr = '';
+let BS = null, BSall = {}, botErr = '';
 async function loadBot() {
   if (!sync.connected()) { BS = null; botErr = ''; renderBot(); return; }
   $('bot-st').textContent = 'Načítám…';
-  try { BS = await sync.getFile(SYNC.paperPath); botErr = ''; } catch (e) { botErr = e.message || 'Načtení selhalo.'; }
+  try { const all = await Promise.all(STRATS.map(x => sync.getFile(x.path).catch(() => null))); STRATS.forEach((x, k) => BSall[x.id] = all[k]); botErr = ''; }
+  catch (e) { botErr = e.message || 'Načtení selhalo.'; }
   renderBot();
 }
 function renderBot() {
   const hm = t => new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const mtfMode = BOT.mode === 'mtf';
-  $('bot-h').textContent = 'Paper bot · ' + (mtfMode ? 'hierarchie 1W → 1D → 4H' : 'skóre 1D');
-  if (mtfMode) $('bot-desc').textContent = 'Obchoduje papírově (bez peněz) podle hierarchie: týden určí směr, den musí být v silném trendu stejným směrem (ADX ≥ ' + MTF.d.adxTrend + '), ' +
-    'na 4H limitní příkaz u EMA' + MTF.h4.ema[0] + ' (platí do další 4H svíčky), riziko ' + BOT.maxRiskPct + ' %. ' + Math.round(MTF.bt.partial * 100) + ' % na cíli 1 (' + String(MTF.h4.tpR[0]).replace('.', ',') + ' R), pak SL na vstup a trailing za 4H EMA' + MTF.h4.ema[0] + '. ' +
-    (MTF.fund.on ? 'Short se neotevře při záporném fundingu (Ø ' + MTF.fund.days + ' dní). ' : '') + 'Limity: max. 1 pozice, pauza 24 h po stop-lossu, denní ztráta ' + BOT.dayLossPct + ' %, týdenní ' + BOT.weekLossPct + ' %. ' +
+  const mtfMode = BOT.mode === 'mtf', SS = curS(), SMM = SM(SS), SL = mtfLbl(SMM);
+  if (mtfMode) BS = BSall[SS.id] || null;
+  stratChips('bot-strats'); $('bot-cmp').innerHTML = mtfMode && STRATS.length > 1 ? stratCompare() : '';
+  $('bot-h').textContent = 'Paper bot · ' + (mtfMode ? SS.name : 'skóre 1D');
+  if (mtfMode) $('bot-desc').textContent = 'Obchoduje papírově (bez peněz, vlastní účet 1 000 $ pro každou strategii) podle hierarchie: ' + SL.hi + ' určí směr, ' + SL.mid + ' musí být v silném trendu stejným směrem (ADX ≥ ' + SMM.d.adxTrend + '), ' +
+    'na ' + SL.lo + ' limitní příkaz u EMA' + SMM.h4.ema[0] + ' (platí do další ' + SL.lo + ' svíčky), riziko ' + BOT.maxRiskPct + ' %. ' + Math.round(SMM.bt.partial * 100) + ' % na cíli 1 (' + String(SMM.h4.tpR[0]).replace('.', ',') + ' R), pak SL na vstup a trailing za ' + SL.lo + ' EMA' + SMM.h4.ema[0] + '. ' +
+    (SMM.fund.on ? 'Short se neotevře při záporném fundingu (Ø ' + MTF.fund.days + ' dní). ' : '') + 'Limity: max. 1 pozice, pauza 24 h po stop-lossu, denní ztráta ' + BOT.dayLossPct + ' %, týdenní ' + BOT.weekLossPct + ' %. ' +
     'Běží zdarma na GitHub Actions každých 15 min, stav v pythia-data/paper.json. Mechanická pravidla, ne doporučení.';
   if (!sync.connected()) { $('bot-st').textContent = 'Paper bot ukládá stav do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.'; ['bot-stats', 'bot-eq', 'bot-act', 'bot-hist', 'bot-log'].forEach(id => $(id).innerHTML = ''); return; }
   if (botErr) { $('bot-st').textContent = botErr; $('bot-st').className = 'note dn'; return; }

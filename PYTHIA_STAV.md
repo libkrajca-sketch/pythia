@@ -103,6 +103,15 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 2026 16:40 – VÍCE STRATEGIÍ (SW pythia-v28):** Libor chce častější strategii a strategie oddělené pro porovnání.
+- config STRATS: „mtf“ Hierarchie 1W → 1D → 4H (paper.json) + „mtf1h“ Rychlá 1W → 1D → 1H (paper-1h.json, vlastní účet 1 000 $).
+  Parametry = MTF + over (mtfMerge v analysis.js); engine obecný přes M.dur / M.lbl (mtfDur, mtfLbl) – výsledky 4H beze změny.
+- Backtest 1H (data 2022–2026): 1D → 4H → 1H prodělává (PF 0,91) → zamítnuto. 1W → 1D → 1H: 35 obchodů/rok, 40 %, Ø +0,03 R, PF 1,04,
+  propad 26 % (Long −0,12 R, Short +0,45 R) ≈ nula → běží jen jako EXPERIMENT na papíře. Pro srovnání 4H stejné období: 17/rok, PF 1,77.
+- Bot (GitHub Actions) projde všechny STRATS, každá svůj stav; zprávy na Telegram s [názvem strategie].
+- Appka: Signály → Hierarchie má přepínač strategie (1H svíčky se dočtou, backtest 1H ~26 tis. svíček); Bot → tabulka „Porovnání
+  strategií“ (obchody, úspěšnost, Ø R vs. backtest, kapitál) + přepínač detailu. Ověřeno: DRY_RUN obou strategií, headless karta.
+
 **6. 12. 2026 16:05 – ROZHODNUTÍ: sbírat paper výsledky (fáze 1).** Libor chce, aby bot časem obchodoval sám naostro.
 Plán: 1) papír do ≥ 20–30 obchodů a Ø R v normě a > 0 (karta Bot → Backtest vs. realita) · 2) Binance Futures testnet
 (příkazy SL/TP na burze; nutný EU server nebo PC – GitHub Actions jsou v USA a burzy USA blokují) · 3) ostrý malý účet s limity.

@@ -348,7 +348,7 @@ export function bands(C, n = 20, k = 2) {
 }
 // Složení 4H svíček do 1D / 1W (Binance: den od 00:00 UTC, týden od pondělí 00:00 UTC)
 export function aggregate(c, sec) {
-  const off = sec === 604800 ? 345600 : 0, out = [];
+  const off = sec === 604800 ? 345600 : 0, out = [];   // týden od pondělí, ostatní od 00:00 UTC
   for (const x of c) {
     const t = Math.floor((x.time - off) / sec) * sec + off, g = out[out.length - 1];
     if (g && g.time === t) { g.high = Math.max(g.high, x.high); g.low = Math.min(g.low, x.low); g.close = x.close; g.volume += x.volume; }
@@ -356,6 +356,16 @@ export function aggregate(c, sec) {
   }
   return out;
 }
+
+// Sloučení parametrů strategie: kopie základu (MTF) + změny (over), hloubkově pro objekty, pole a ostatní se přepíší
+export function mtfMerge(base, over) {
+  const out = Array.isArray(base) ? base.slice() : { ...base };
+  for (const k in over || {}) out[k] = over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object' ? mtfMerge(base[k], over[k]) : over[k];
+  return out;
+}
+// Timeframy strategie: hi = směr, mid = strategie, lo = vstup (výchozí 1W → 1D → 4H). Hodnoty v sekundách / popisky.
+export const mtfDur = M => M.dur || { hi: 604800, mid: 86400, lo: 14400 };
+export const mtfLbl = M => M.lbl || { hi: '1W', mid: '1D', lo: '4H' };
 
 // Předpočítané indikátory pro všechny tři timeframy (c4 / cD / cW = svíčky 4H / 1D / 1W, rostoucí čas)
 export function mtfPrepare(c4, cD, cW, M, fund = null) {
@@ -374,7 +384,7 @@ export function mtfPrepare(c4, cD, cW, M, fund = null) {
 function mtfLevels(X, di, M) {
   if (X.lv[di]) return X.lv[di];
   const sl = X.cD.slice(Math.max(0, di - M.lvl.bars + 1), di + 1);
-  return X.lv[di] = analyze(sl.concat([sl[sl.length - 1]]), { par: M.lvl.par, dur: 86400, ext: [] }).levels.map(l => l.p);
+  return X.lv[di] = analyze(sl.concat([sl[sl.length - 1]]), { par: M.lvl.par, dur: mtfDur(M).mid, ext: [] }).levels.map(l => l.p);
 }
 // index poslední svíčky, která je k času t uzavřená
 function lastClosed(c, dur, t) {
@@ -385,17 +395,17 @@ function lastClosed(c, dur, t) {
 
 // Rozhodnutí v čase uzavření 4H svíčky i. Vrací kroky W/D/4H (pro kartu), povolený směr, násobek rizika a případný signál.
 export function mtfAt(X, i, M) {
-  const { c4, cD, cW, h4, d, w } = X, now = c4[i].time + 14400, f0 = v => _nf.format(Math.round(v));
+  const { c4, cD, cW, h4, d, w } = X, D = mtfDur(M), Lb = mtfLbl(M), now = c4[i].time + D.lo, f0 = v => _nf.format(Math.round(v));
   const out = { t: c4[i].time, w: null, d: null, h4: null, side: 0, risk: 0, sides: [], signal: null };
   // --- 1W: režim ---
-  const wi = lastClosed(cW, 604800, now);
+  const wi = lastClosed(cW, D.hi, now);
   if (wi < 0 || w.es[wi] == null) { out.w = { dir: 0, label: 'málo dat', why: 'chybí 50 týdnů historie' }; return out; }
   const wc = cW[wi].close, wf = w.ef[wi], ws = w.es[wi];
   const wDir = wc > wf && wf > ws ? 1 : wc < wf && wf < ws ? -1 : 0;
   out.w = { dir: wDir, label: wDir > 0 ? 'Býčí' : wDir < 0 ? 'Medvědí' : 'Neutrální', rsi: w.rsi[wi],
     why: 'close ' + f0(wc) + (wc > wf ? ' nad' : ' pod') + ' EMA' + M.w.ema[0] + ' (' + f0(wf) + '), EMA' + M.w.ema[0] + (wf > ws ? ' nad' : ' pod') + ' EMA' + M.w.ema[1] + ' (' + f0(ws) + ')' };
   // --- 1D: strategie ---
-  const di = lastClosed(cD, 86400, now);
+  const di = lastClosed(cD, D.mid, now);
   if (di < M.d.volLook || d.adx[di] == null || d.es[di] == null) { out.d = { strat: 'none', label: 'málo dat', why: '' }; return out; }
   const dc = cD[di].close, df = d.ef[di], ds = d.es[di], ax = d.adx[di];
   const dDir = dc > ds && df > ds ? 1 : dc < ds && df < ds ? -1 : 0;
@@ -409,12 +419,12 @@ export function mtfAt(X, i, M) {
   if (strat === 'extreme') rule = 'extrémní volatilita – neobchodovat';
   else if (strat === 'range') {
     out.sides = wDir ? [wDir] : [1, -1]; risk = M.risk.range;
-    rule = 'boční trh – návrat od hran pásma' + (wDir ? ', jen ' + (wDir > 0 ? 'Long' : 'Short') + ' (týden)' : ', oba směry');
+    rule = 'boční trh – návrat od hran pásma' + (wDir ? ', jen ' + (wDir > 0 ? 'Long' : 'Short') + ' (' + Lb.hi + ')' : ', oba směry');
   } else {
-    if (wDir && dDir === wDir) { side = wDir; risk = strat === 'trend' ? M.risk.full : M.risk.half; rule = 'týden i den souhlasí'; }
-    else if (wDir && dDir === -wDir) rule = 'rozpor týden × den – čekat';
-    else if (wDir) { side = wDir; risk = M.risk.half; rule = 'den bez směru – poloviční riziko'; }
-    else if (dDir) { side = dDir; risk = M.risk.half; rule = 'týden neutrální – poloviční riziko'; }
+    if (wDir && dDir === wDir) { side = wDir; risk = strat === 'trend' ? M.risk.full : M.risk.half; rule = Lb.hi + ' i ' + Lb.mid + ' souhlasí'; }
+    else if (wDir && dDir === -wDir) rule = 'rozpor ' + Lb.hi + ' × ' + Lb.mid + ' – čekat';
+    else if (wDir) { side = wDir; risk = M.risk.half; rule = Lb.mid + ' bez směru – poloviční riziko'; }
+    else if (dDir) { side = dDir; risk = M.risk.half; rule = Lb.hi + ' neutrální – poloviční riziko'; }
     else rule = 'bez směru';
     if (side) out.sides = [side];
   }
@@ -431,7 +441,7 @@ export function mtfAt(X, i, M) {
     }
   }
   if (M.sides === 'long' && out.sides.includes(-1)) { out.sides = out.sides.filter(x => x > 0); if (!out.sides.length) { side = 0; rule += ' – Short vypnutý (MTF.sides)'; } }
-  if (!(risk > 0) && out.sides.length) { out.sides = []; side = 0; rule = strat === 'range' ? 'boční trh – čekat (návraty od hran vypnuté)' : rule.replace(' – poloviční riziko', '') + ' – čekat na shodu týdne a dne v silném trendu'; }
+  if (!(risk > 0) && out.sides.length) { out.sides = []; side = 0; rule = strat === 'range' ? 'boční trh – čekat (návraty od hran vypnuté)' : rule.replace(' – poloviční riziko', '') + ' – čekat na shodu ' + Lb.hi + ' a ' + Lb.mid + ' v silném trendu'; }
   out.side = side; out.risk = out.sides.length ? risk : 0; out.rule = rule;
   // --- 4H: vstup ---
   const atr = h4.atr[i], x = c4[i];
@@ -503,7 +513,7 @@ export function mtfTrail(X, i, L, M) {
 // riziko = MTF.bt.riskPct × násobek, část na cíli 1 + SL na vstup, zbytek trailingem za EMA20 (MTF.exit) nebo na cíli 2 / časový limit.
 // Při zásahu SL i cíle v jedné svíčce se počítá SL. Vrací obchody a statistiky (v R i v kapitálu).
 export function mtfBacktest(c4, M, opts = {}) {
-  const X = mtfPrepare(c4, aggregate(c4, 86400), aggregate(c4, 604800), M, opts.fund), T = M.bt, trades = [];
+  const D = mtfDur(M), X = mtfPrepare(c4, aggregate(c4, D.mid), aggregate(c4, D.hi), M, opts.fund), T = M.bt, trades = [];
   let eq = 1, peak = 1, mdd = 0, pos = null, cool = -1;
   const fee = T.feePct / 100, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
   const end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;

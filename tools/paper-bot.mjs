@@ -4,8 +4,8 @@
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
-import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS } from '../js/config.js';
-import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail } from '../js/analysis.js';
+import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS, STRATS } from '../js/config.js';
+import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
 
@@ -62,7 +62,8 @@ async function funding(startMs) {
 // GitHub: paper.json v soukromém repozitáři pythia-data
 const GH = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${SYNC.paperPath}`;
 const ghH = () => ({ Authorization: 'Bearer ' + env.PYTHIA_DATA_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'pythia-bot' });
-async function loadState() {
+async function loadState(path = SYNC.paperPath) {
+  const GH = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}`;
   if (!env.PYTHIA_DATA_TOKEN) { if (DRY) return { st: botInit(BOT, now), sha: null }; throw new Error('Chybí secret PYTHIA_DATA_TOKEN.'); }
   const r = await fetch(GH + '?ref=' + SYNC.branch, { headers: ghH() });
   if (r.status === 404) return { st: botInit(BOT, now), sha: null };
@@ -70,12 +71,13 @@ async function loadState() {
   const j = await r.json();
   return { st: JSON.parse(Buffer.from(j.content, 'base64').toString('utf8')), sha: j.sha };
 }
-async function saveState(st, sha) {
+async function saveState(st, sha, path = SYNC.paperPath) {
+  const GH = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}`;
   const body = { message: 'Pythia bot: ' + new Date(now * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC', branch: SYNC.branch,
     content: Buffer.from(JSON.stringify({ ...st, updated: new Date(now * 1000).toISOString() }, null, 1), 'utf8').toString('base64') };
   if (sha) body.sha = sha;
   const r = await fetch(GH, { method: 'PUT', headers: { ...ghH(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error('GitHub ' + r.status + ' při ukládání paper.json: ' + (await r.text()).slice(0, 200));
+  if (!r.ok) throw new Error('GitHub ' + r.status + ' při ukládání ' + path + ': ' + (await r.text()).slice(0, 200));
 }
 async function telegram(text) {
   if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT_ID) return;
@@ -167,6 +169,34 @@ async function updateNews(st) {
   } catch (e) { log('Zprávy selhaly:', e.message); st.newsLast = { d: day, error: e.message.slice(0, 200) }; }
 }
 
+// Jedna strategie hierarchie: rozhodnutí na poslední uzavřené svíčce vstupního TF, krok bota, uložení stavu
+async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price, fund, fundOk }) {
+  const i = cLo[cLo.length - 1].time + D.lo <= now ? cLo.length - 1 : cLo.length - 2;
+  const X = mtfPrepare(cLo, c1d, c1w, M, fund), MT = mtfAt(X, i, M), s = MT.signal, W = MT.w, Dd = MT.d || {};
+  const trail = { long: mtfTrail(X, i, true, M), short: mtfTrail(X, i, false, M) };
+  const tag = Lb.hi + ' ' + W.label + ' · ' + Lb.mid + ' ' + (Dd.label || '—') + (Dd.dir ? (Dd.dir > 0 ? ' ↑' : ' ↓') : '');
+  let pk = null, why = null;
+  if (s && st.mtfSigT === MT.t && !st.trades.some(t => t.status === 'pending')) why = 'signál z této ' + Lb.lo + ' svíčky už byl použit';
+  else if (s) {
+    // limit: příkaz u EMA20 (když je cena už za limitem, vstup tržně); potvrzení: tržně, cíle posunuté o rozdíl proti close signální svíčky
+    const lim = s.how === 'limit', through = lim && (s.L ? price <= s.entry : price >= s.entry), market = !lim || through;
+    const sh = lim ? (through ? price - s.entry : 0) : price - s.entry, entry = market ? price : s.entry, ok = s.L ? entry > s.sl : entry < s.sl;
+    if (ok) pk = { L: s.L, entry, sl: s.sl, tp1: s.tp1 + sh, tp2: s.tp2 == null ? null : s.tp2 + sh, rr: Math.abs(s.tp1 + sh - entry) / Math.abs(entry - s.sl), how: market ? 'tržně teď' : 'limitní příkaz' };
+    else why = 'signál ' + Lb.lo + ', ale cena už je za stop-lossem';
+  } else why = (MT.rule || 'bez směru') + ' · ' + Lb.lo + ': ' + ((MT.h4 && MT.h4.why) || '—');
+  const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
+  const kelly = pk ? { pct: BOT.maxRiskPct * s.risk, src: 'hierarchie, riziko ×' + s.risk } : null;
+  const note = pk ? '[' + S.short + '] ' + tag + ' · ' + s.kind + ' · riziko ' + (BOT.maxRiskPct * s.risk) + ' %' + (s.trail ? ' · po cíli 1 trailing za EMA' + M.h4.ema[0] : '') : null;
+  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: S.lo, why, note, mode: 'mtf', trail }, BOT, now);
+  if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
+  Object.assign(res.st.last, { strat: S.id, funding: fundOk, fundSrc, host, mtf: { w: W.label, d: Dd.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
+  log('[' + S.id + '] cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : Lb.lo + ' čeká', '| →', res.st.last.why);
+  const extra = main && (etfChanged || newsChanged);
+  if (res.changed || extra) { if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', res.msgs.length); else { await saveState(res.st, sha, S.path); log(S.path + ' uložen'); } }
+  const pre = main ? '' : '[' + S.name + '] ';
+  if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
+}
+
 async function main() {
   const { st, sha } = await loadState();
   await updateEtf(st);
@@ -186,30 +216,16 @@ async function main() {
   const PS = pythiaScore({ '4h': { A: A4h, c: c4h }, '1d': { A: A1d, c: c1d }, '1w': { A: A1w, c: c1w } }, fg, SCORE);
   const pick = computePlan(A1d, c1d, BOT.cap, 1, PS.bias).pick;
 
-  // ---- režim 'mtf': hierarchie 1W → 1D → 4H na poslední uzavřené 4H svíčce ----
+  // ---- režim 'mtf': všechny strategie ze STRATS, každá s vlastním papírovým účtem (soubor S.path v pythia-data) ----
   if (BOT.mode === 'mtf') {
-    const i = c4h[c4h.length - 1].time + 14400 <= now ? c4h.length - 1 : c4h.length - 2;
-    const X = mtfPrepare(c4h, c1d, c1w, MTF, fund), MT = mtfAt(X, i, MTF), s = MT.signal, W = MT.w, D = MT.d || {};
-    const trail = { long: mtfTrail(X, i, true, MTF), short: mtfTrail(X, i, false, MTF) };
-    const tag = '1W ' + W.label + ' · 1D ' + (D.label || '—') + (D.dir ? (D.dir > 0 ? ' ↑' : ' ↓') : '');
-    let pk = null, why = null;
-    if (s && st.mtfSigT === MT.t && !st.trades.some(t => t.status === 'pending')) why = 'signál z této 4H svíčky už byl použit';
-    else if (s) {
-      // limit: příkaz u EMA20 (když je cena už za limitem, vstup tržně); potvrzení: tržně, cíle posunuté o rozdíl proti close signální svíčky
-      const lim = s.how === 'limit', through = lim && (s.L ? price <= s.entry : price >= s.entry), market = !lim || through;
-      const sh = lim ? (through ? price - s.entry : 0) : price - s.entry, entry = market ? price : s.entry, ok = s.L ? entry > s.sl : entry < s.sl;
-      if (ok) pk = { L: s.L, entry, sl: s.sl, tp1: s.tp1 + sh, tp2: s.tp2 == null ? null : s.tp2 + sh, rr: Math.abs(s.tp1 + sh - entry) / Math.abs(entry - s.sl), how: market ? 'tržně teď' : 'limitní příkaz' };
-      else why = 'signál 4H, ale cena už je za stop-lossem';
-    } else why = (MT.rule || 'bez směru') + ' · 4H: ' + ((MT.h4 && MT.h4.why) || '—');
-    const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
-    const kelly = pk ? { pct: BOT.maxRiskPct * s.risk, src: 'hierarchie, riziko ×' + s.risk } : null;
-    const note = pk ? tag + ' · ' + s.kind + ' · riziko ' + (BOT.maxRiskPct * s.risk) + ' %' + (s.trail ? ' · po cíli 1 trailing za EMA' + MTF.h4.ema[0] : '') : null;
-    const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: '4h', why, note, mode: 'mtf', trail }, BOT, now);
-    if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
-    Object.assign(res.st.last, { funding: fundOk, fundSrc, host, mtf: { w: W.label, d: D.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
-    log('cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : '4H čeká', '| →', res.st.last.why);
-    if (res.changed || etfChanged || newsChanged) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
-    if (!DRY) for (const m of res.msgs) await telegram(m); else res.msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
+    for (const S of STRATS) {
+      const main = S.path === SYNC.paperPath;
+      try {
+        const M = mtfMerge(MTF, S.over), D = mtfDur(M), Lb = mtfLbl(M);
+        const cLo = S.lo === '4h' ? c4h : await get(S.lo), loaded = main ? { st, sha } : await loadState(S.path);
+        await runStrat(S, M, D, Lb, cLo, loaded.st, loaded.sha, main, { bars, c1d, c1w, price, fund, fundOk });
+      } catch (e) { log('Strategie ' + S.id + ' selhala:', e.message); if (main) throw e; }
+    }
     return;
   }
 

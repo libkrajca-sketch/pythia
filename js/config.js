@@ -141,6 +141,16 @@ export const ETF = { path: 'etf.json', src: 'https://www.tftc.io/bitcoin-etf-flo
 export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6, maxItems: 40, lookH: 24, lookMaxH: 48, minItems: 15, keepDays: 180, minAbs: 1,
   feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
 
+// Strategie (každá má vlastní papírový účet v pythia-data → porovnání v kartě Bot). over = změny proti MTF (hloubkové sloučení).
+// mtf1h: stejná pravidla, jen vstup na 1H místo 4H (2× víc obchodů). Backtest 1H 2022–2026: 35 obchodů/rok, 40 %, Ø +0,03 R, PF 1,04,
+//   propad 26 % – zhruba nula, Long Ø −0,12 R, Short +0,45 R. Běží jako experiment, ne jako doporučení.
+export const STRATS = [
+  { id: 'mtf', name: 'Hierarchie 1W → 1D → 4H', short: '4H', path: 'paper.json', lo: '4h', over: {} },
+  { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', short: '1H', path: 'paper-1h.json', lo: '1h', btBars: 26000,
+    over: { dur: { hi: 604800, mid: 86400, lo: 3600 }, lbl: { hi: '1W', mid: '1D', lo: '1H' }, bt: { coolBars: 24 },
+      expect: { win: 0.40, avgR: 0.03, pf: 1.04, perYear: 35, mdd: 0.26, sdR: 1.73, since: '2026-12-06', minN: 10 } } }
+];
+
 // Upozornění – výchozí nastavení
 // maxAgeDays = upozornit jen na události mladší než tolik dní (dřív se při dočtení ETF dat ohlásila celá historie)
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60, maxAgeDays: 2 };

@@ -176,3 +176,5 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .fig.full .ctools{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}
 body.nofull-scroll{overflow:hidden}
 .bvs td{vertical-align:top}.bvs td:nth-child(2){white-space:normal}
+.schips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.schips button{min-height:34px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font:600 13px Manrope,system-ui,sans-serif;cursor:pointer}.schips button[aria-pressed=true]{border-color:var(--btc);color:var(--ink)}
+.bvs tr.sel td{background:rgba(247,147,26,.06)}
