@@ -15,3 +15,4 @@ jobs:
         with:
           node-version: 22
       - run: node tools/liq-lab.mjs
+      - run: DRY_RUN=1 node tools/paper-bot.mjs

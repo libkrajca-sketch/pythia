@@ -54,6 +54,17 @@ export function analyze(c, opts) {
     if (C[i] > hi && C[i - 1] <= hi && i - lu > 10) { lu = i; add(i, { kind: 'breakout', group: 'Průlom 60 svíček ↑', dir: 1, imp: 4, short: 'Průlom', title: 'Průlom nad maximum 60 svíček', txt: 'Close ' + usd(C[i]) + ' nad ' + usd(hi) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
     if (C[i] < lo && C[i - 1] >= lo && i - ld > 10) { ld = i; add(i, { kind: 'breakout', group: 'Průraz 60 svíček ↓', dir: -1, imp: 4, short: 'Průraz', title: 'Průraz pod minimum 60 svíček', txt: 'Close ' + usd(C[i]) + ' pod ' + usd(lo) + (volOk(i) ? ', s vysokým objemem.' : '.') }); }
   }
+  // Sweep likvidity: knot pod minimum / nad maximum předchozích P.sw svíček a close zpět (vybrané stopky pod / nad úrovní).
+  // Ze shluku jen první (10 svíček). Ověřeno 6. 12. 2026 (tools/liq-lab.mjs, 2017–2026): NENÍ to signál otočky – po sweepu minima
+  // na 1D cena spíš dál klesala (7 sv. −5,8 % proti průměru, n 34, obě půlky historie). Jen informace a měření v kartě Edge, ne do skóre.
+  if (P.sw) {
+    let ls = -99, hs = -99;
+    for (let i = P.sw + 1; i <= last; i++) {
+      const lo = mn(L.slice(i - P.sw, i)), hi = mx(H.slice(i - P.sw, i));
+      if (L[i] < lo && C[i] > lo && i - ls > 10) { ls = i; add(i, { kind: 'sweep', group: 'Sweep minima ' + P.sw + ' ↑', dir: 1, imp: 3, short: 'Sweep ↓', title: 'Sweep likvidity pod minimem ' + P.sw + ' svíček', txt: 'Knot na ' + usd(L[i]) + ' pod ' + usd(lo) + ', close zpět na ' + usd(C[i]) + '.' }); }
+      if (H[i] > hi && C[i] < hi && i - hs > 10) { hs = i; add(i, { kind: 'sweep', group: 'Sweep maxima ' + P.sw + ' ↓', dir: -1, imp: 3, short: 'Sweep ↑', title: 'Sweep likvidity nad maximem ' + P.sw + ' svíček', txt: 'Knot na ' + usd(H[i]) + ' nad ' + usd(hi) + ', close zpět na ' + usd(C[i]) + '.' }); }
+    }
+  }
   // Konsolidace -> break
   let lr = -99;
   for (let i = 22; i <= last; i++) {
