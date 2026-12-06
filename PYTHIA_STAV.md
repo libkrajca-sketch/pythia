@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 15:05)
+# Pythia – stav projektu (6. 12. 2026, 15:00)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -152,9 +152,10 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   • analysis.js newsEvents(): dny s |skóre| ≥ 1 = značky „Zprávy pozitivní ↑ / negativní ↓“ (vrstva Fundament) → graf + karta Edge.
   • Appka: karta „Zprávy · hodnocení Claude“ (dnes, průměr 7 dní, shrnutí, top titulky s odkazy).
   • Workflow předává secret ANTHROPIC_API_KEY (tools/paper-bot.yml); bez klíče se krok přeskočí.
-  • Ověřeno: DRY_RUN s mock RSS + mock API (deduplikace, parsování JSON), karta headless s mock daty. Naživo čeká na klíč.
+  • 14:58 OVĚŘENO ŽIVĚ: secret ANTHROPIC_API_KEY (klíč „pythia“, Console Libora, zůstatek ~1,1 $ ≈ roky provozu), první hodnocení 6. 12.:
+    8 titulků (CoinDesk + Cointelegraph; Bitcoin Magazine nic – sledovat), skóre +0,4, shrnutí česky, 5 titulků s důvody. Karta v appce OK.
   • Edge zpráv půjde vyhodnotit až po ~2–3 měsících sběru (historie zpětně není).
-- LIBOR: console.anthropic.com → kredit → API key → GitHub secret ANTHROPIC_API_KEY → Run workflow → karta Zprávy.
+- Hotovo: klíč uložen, workflow s klíčem nasazen (commit 661a0a7).
 - 14:42 EDGE ETF (karta Edge 1D, viz EDGE_VYSLEDKY.md): velký příliv 37× edge −0,35 %, velký odliv 24× +0,75 %, týdenní příliv 21× −1,61 %
   (spíš kontra), týdenní odliv 5× (málo dat). → ŽÁDNÝ EDGE, do skóre ani hierarchie NEPŘIDÁVAT; jen informace. Znovu za pár měsíců.
 

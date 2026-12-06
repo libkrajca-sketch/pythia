@@ -299,7 +299,7 @@ async function loadNews() {
   const d = NEWSD.days, last = d[d.length - 1], sc = v => '<span class="' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') + '">' + (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + '</span>';
   const avg7 = d.slice(-7).reduce((a, x) => a + x.score, 0) / Math.min(7, d.length);
   $('news').innerHTML = '<li><span>Dnes (' + dstr(Date.parse(last.d + 'T00:00:00Z') / 1000) + ', ' + last.n + ' titulků)</span><b>' + sc(last.score) + '</b></li>' +
-    '<li><span>Průměr ' + Math.min(7, d.length) + ' dní</span><b>' + sc(avg7) + '</b></li>' +
+    '<li><span>Průměr ' + (d.length >= 7 ? '7 dní' : 'za ' + d.length + (d.length === 1 ? ' den' : d.length < 5 ? ' dny' : ' dní')) + '</span><b>' + sc(avg7) + '</b></li>' +
     '<li class="note" style="display:block">' + esc(last.summary || '') + '</li>' +
     (last.items || []).map(x => '<li><span><a href="' + esc(x.link || '#') + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span class="why">' + esc((x.src || '') + (x.why ? ' · ' + x.why : '')) + '</span></span><b>' + sc(x.s) + '</b></li>').join('');
 }
