@@ -146,7 +146,8 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - 14:38 OVĚŘENO ŽIVĚ: GitHub Actions stáhl data z TFTC, karta ETF v appce: poslední den 4. 12. −536 mil. $, 5 dní −1,80 mld. $,
   20 dní −6,71 mld. $, 2 dny odlivu, celkem od 1/2024 +49,45 mld. $, majetek 56,0 mld. $.
 - Zbytek fáze 2 (zprávy → Claude skóre) – potřebuje API klíč Anthropic (secret ANTHROPIC_API_KEY) → příště.
-- Po nasbírání: zkontrolovat v kartě Edge skupiny „ETF velký příliv ↑ / odliv ↓“, „ETF týdenní …“; případně přidat do SCORE / filtru hierarchie.
+- 14:42 EDGE ETF (karta Edge 1D, viz EDGE_VYSLEDKY.md): velký příliv 37× edge −0,35 %, velký odliv 24× +0,75 %, týdenní příliv 21× −1,61 %
+  (spíš kontra), týdenní odliv 5× (málo dat). → ŽÁDNÝ EDGE, do skóre ani hierarchie NEPŘIDÁVAT; jen informace. Znovu za pár měsíců.
 
 ### Co je v nasazení (stav k 11:00)
 **Hierarchie v3 = výchozí nastavení (MTF v config.js):**

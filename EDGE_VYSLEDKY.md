@@ -39,3 +39,17 @@ Málo dat (< 15), jen orientačně: Death cross 10× / 67 % / +3,50 %, Golden cr
 - Záporný funding ↑: 17×, úspěšnost 7 sv. 71 %, Ø 7 sv. +2,38 %, Ø 30 sv. +3,56 % → kontra signál funguje.
 - Vysoký funding: 15×, jako signál ↓ jen 27 % (cena rostla, Ø +3,5 % za 7 sv.) → přeznačeno na „Vysoký funding ↑“.
 - Přeplněné longy (L/S): 3× (Binance dává jen 30 dní) – zatím nehodnotit.
+
+## ETF toky (6. 12. 2026, 1D, data TFTC od 1/2024, horizont 7 svíček)
+Značka = den PO obchodním dni (bez pohledu do budoucnosti). Náhodná svíčka: za 7 dní Ø +0,96 %, růst v 52 %.
+
+| Signál | Počet | Úspěšnost 7 sv. | Edge 7 sv. |
+|---|---|---|---|
+| ETF velký příliv ↑ (den ≥ 500 mil. $) | 37 | 59 % | −0,35 % |
+| ETF velký odliv ↓ (den ≥ 500 mil. $) | 24 | 57 % | +0,75 % |
+| ETF týdenní příliv ↑ (5 dní ≥ 2 mld. $) | 21 | 38 % | −1,61 % |
+| ETF týdenní odliv ↓ (5 dní ≥ 2 mld. $) | 5 | 60 % | −0,20 % (málo dat) |
+
+Závěr: ETF toky na 7 dní nepředpovídají – žádný edge. Silný týdenní příliv je spíš krátkodobě kontra (po 7 dnech cena spíš níž,
+po 30 dnech výš). Do skóre ani hierarchie se nepřidávají; zůstávají jako informace (karta ETF + značky v grafu).
+Znovu vyhodnotit, až bude víc dat (hlavně odlivy).
