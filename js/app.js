@@ -258,8 +258,15 @@ function openForm(x) {
   draft = x;
   $('tf-title').textContent = 'Realizovat ' + (x.L ? 'Long' : 'Short') + ' · ' + LBL[tf];
   $('tf-entry').value = x.entry.toFixed(0); $('tf-sl').value = x.sl.toFixed(0); $('tf-tp1').value = x.tp1.toFixed(0); $('tf-tp2').value = x.tp2.toFixed(0);
-  $('tf-qty').value = x.qty.toFixed(5); $('tf-note').value = ''; $('tf-market').checked = x.how === 'tržně teď';
+  $('tf-qty').value = x.qty > 0 ? x.qty.toFixed(5) : ''; $('tf-note').value = ''; $('tf-market').checked = x.how === 'tržně teď';
   resize(); $('tform').hidden = false; goTab('obchod'); $('tform').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // Kelly bez edge → velikost 0: formulář se otevře, ale velikost je nutné zadat ručně
+  if (!(x.qty > 0)) toast({ title: 'Velikost 0 BTC', body: 'Kelly: bez edge – plán doporučuje nevstupovat. Pokud přesto chceš, zadej velikost ručně nebo přepni riziko na %.' });
+}
+// Chyba ve formuláři: toast je vidět vždy (nadpis formuláře bývá mimo obrazovku)
+function formError(msg) {
+  $('tf-title').textContent = 'Zkontroluj čísla: ' + msg;
+  toast({ title: 'Obchod nezadán', body: msg });
 }
 function renderTrades() {
   const st = journal.stats(), p = price(), act = journal.active(), hist = journal.all().filter(t => t.status === 'closed' || t.status === 'cancelled');
@@ -712,16 +719,19 @@ $('plans').onclick = e => {
 };
 $('tform').onsubmit = e => {
   e.preventDefault(); if (!draft) return;
-  const n = id => +$(id).value, entry = n('tf-entry'), sl = n('tf-sl'), qty = n('tf-qty'), L = draft.L;
-  if (!(entry > 0 && sl > 0 && qty > 0) || (L ? sl >= entry : sl <= entry)) { $('tf-title').textContent = 'Zkontroluj čísla: stop-loss musí být ' + (L ? 'pod' : 'nad') + ' vstupem.'; return; }
-  const market = $('tf-market').checked;
-  const t = journal.add({ tf, L, entry: market ? price() : entry, sl, tp1: n('tf-tp1'), tp2: n('tf-tp2'), qty, risk: Math.abs((market ? price() : entry) - sl) * qty, market, note: $('tf-note').value.trim() });
+  const n = id => +$(id).value, sl = n('tf-sl'), qty = n('tf-qty'), L = draft.L, market = $('tf-market').checked;
+  const entry = market ? price() : n('tf-entry');
+  // každá chyba má vlastní hlášku (dřív i nulová velikost hlásila „stop-loss musí být nad vstupem“)
+  if (!(entry > 0 && sl > 0)) return formError('vyplň vstup i stop-loss.');
+  if (L ? sl >= entry : sl <= entry) return formError('stop-loss musí být ' + (L ? 'pod' : 'nad') + ' vstupem' + (market ? ' (tržní cena ' + usd(entry) + ')' : '') + '.');
+  if (!(qty > 0)) return formError(draft.risk > 0 ? 'velikost musí být větší než 0 BTC.' : 'velikost je 0 BTC (Kelly: bez edge). Zadej ji ručně, nebo přepni riziko na %.');
+  const t = journal.add({ tf, L, entry, sl, tp1: n('tf-tp1'), tp2: n('tf-tp2'), qty, risk: Math.abs(entry - sl) * qty, market, note: $('tf-note').value.trim() });
   $('tform').hidden = true; draft = null;
   toast({ title: market ? 'Obchod otevřen' : 'Limitní příkaz zadán', body: (t.L ? 'Long ' : 'Short ') + usd(t.entry) + ', SL ' + usd(t.sl) + '.' });
   renderTrades();
 };
-// Při změně vstupu nebo SL přepočítat velikost tak, aby riziko zůstalo podle plánu
-const resize = () => { if (!draft) return; const e = $('tf-market').checked ? price() : +$('tf-entry').value, sl = +$('tf-sl').value; if (e > 0 && sl > 0 && e !== sl) $('tf-qty').value = (draft.risk / Math.abs(e - sl)).toFixed(5); };
+// Při změně vstupu nebo SL přepočítat velikost tak, aby riziko zůstalo podle plánu (při riziku 0 = Kelly bez edge se ručně zadaná velikost nepřepisuje)
+const resize = () => { if (!draft || !(draft.risk > 0)) return; const e = $('tf-market').checked ? price() : +$('tf-entry').value, sl = +$('tf-sl').value; if (e > 0 && sl > 0 && e !== sl) $('tf-qty').value = (draft.risk / Math.abs(e - sl)).toFixed(5); };
 $('tf-market').onchange = resize; $('tf-entry').oninput = resize; $('tf-sl').oninput = resize;
 $('tf-cancel').onclick = () => { $('tform').hidden = true; draft = null; };
 // Skrýt / zobrazit obchod v grafu (karta otevřeného obchodu i řádek historie)

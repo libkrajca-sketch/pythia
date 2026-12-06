@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 17:30)
+# Pythia – stav projektu (6. 12. 2026, 18:55)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -103,6 +103,13 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 18:55 – OPRAVA: „Potvrdit obchod“ nic nedělal (SW pythia-v30, Libor poslal video):**
+- Příčina: riziko „Kelly“ + plán „bez edge – nevstupovat“ → velikost 0 BTC. Validace pak hlásila chybně „stop-loss musí být nad vstupem“,
+  a to jen do nadpisu formuláře, který byl mimo obrazovku → vypadalo to, že tlačítko nefunguje.
+- Oprava (app.js): každá chyba má vlastní hlášku (vstup/SL chybí · SL na špatné straně, u tržního vstupu proti tržní ceně · velikost 0)
+  a ukáže se i jako toast. Při velikosti 0 se formulář otevře s prázdnou velikostí + toast „Kelly: bez edge“; ručně zadaná velikost
+  se při změně vstupu/SL nepřepisuje (resize jen když draft.risk > 0). Riziko obchodu se počítá z ručně zadané velikosti.
+
 **6. 12. 17:30 – DONCHIAN PRŮRAZ 4H = 3. PAPÍROVÁ STRATEGIE, RYCHLÁ 1H VYPNUTA (SW pythia-v29, Libor „ano“):**
 - config: STRATS = „mtf“ Hierarchie (paper.json) + „don4h“ Donchian průraz 4H (type 'donchian', paper-don.json, vlastní účet 1 000 $,
   bot.cooldownH 0 – po SL se nečeká, backtest pauzu nemá). Rychlá 1H zakomentovaná (paper-1h.json v pythia-data zůstává jako archiv).
