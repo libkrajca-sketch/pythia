@@ -1,7 +1,9 @@
-// Pythia – plán obchodu (Long/Short). Čistá funkce, ladí se přes PLAN v config.js.
+// Pythia – plán obchodu (Long/Short). Čisté funkce, ladí se přes PLAN v config.js.
+// Blok mezi @n8n-start a @n8n-end vkládá tools/build-n8n.mjs i do paper bota (PLAN dostane z configu).
 import { PLAN } from './config.js';
 import { nearLevels } from './analysis.js';
 
+// @n8n-start
 // bias z Pythia skóre: 1 = Long, -1 = Short, 0 = neutrál (nic preferovaného), null = podle MA200 jako dřív
 export function computePlan(A, candles, cap, riskPct, bias = null) {
   const i = candles.length - 1, nl = nearLevels(A, candles[i].close), p = nl.p;
@@ -31,6 +33,35 @@ export function kellyPct(W, R, K, n) {
   const f = W - (1 - W) / R;
   return Math.max(0, Math.min(K.maxPct, f * K.fraction * 100));
 }
+
+// Odkud vzít pravděpodobnost výhry pro Kellyho: uzavřené obchody (≥ K.minTrades) → edge čerstvého 1D signálu → null (málo dat).
+// done = uzavřené obchody s r, groups = skupiny čerstvých 1D signálů ze skóre, rows = řádky edgeStats (1D), x = plán ({ L, rr }),
+// minN = min. počet výskytů signálu, H = hlavní horizont edge. Vrací { pct, src } nebo null.
+export function kellyFrom(done, groups, rows, x, K, minN, H) {
+  const f2 = v => v.toFixed(2).replace('.', ',');
+  if (done.length >= K.minTrades) {
+    const win = done.filter(t => t.r > 0), loss = done.filter(t => t.r <= 0), W = win.length / done.length;
+    const R = win.length && loss.length ? (win.reduce((a, t) => a + t.r, 0) / win.length) / (-loss.reduce((a, t) => a + t.r, 0) / loss.length || 1) : x.rr;
+    return { pct: kellyPct(W, R, K, done.length), src: 'obchody ' + done.length + '×, úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + f2(R) };
+  }
+  const ok = (rows || []).filter(r => groups.includes(r.group) && r.n >= minN && r[H]);
+  if (!ok.length) return null;
+  // stejný směr jako signál → jeho úspěšnost a poměr zisk/ztráta; opačný směr → obrácené
+  const r = ok.sort((a, b) => b.n - a.n)[0], m = r[H], same = (r.dir > 0) === x.L;
+  const W = same ? m.win : 1 - m.win, R = m.payoff ? (same ? m.payoff : 1 / m.payoff) : 1;
+  return { pct: kellyPct(W, R, K, r.n), src: 'edge: ' + r.group + ' (' + r.n + '×), úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + f2(R) };
+}
+
+// Doplnění úrovní (mění A.levels): když na 4H/1D chybí úrovně (cena mimo rozsah dat), přidají se úrovně z 1W (wLevels)
+// a pak kulatá čísla po kroku step, aby byly vždy aspoň 2 úrovně nad i pod cenou.
+export function enrichLevels(A, candles, wLevels, p, step) {
+  const lo = Math.min(...candles.map(c => c.low)), hi = Math.max(...candles.map(c => c.high));
+  if (wLevels && wLevels.length) A.levels.push(...wLevels.filter(l => l.p < lo * 0.99 || l.p > hi * 1.01));
+  const { above, below } = nearLevels(A, p), add = r => A.levels.push({ p: r, n: 0, hi: 0, lo: 0, round: true });
+  for (let r = Math.floor(p / step) * step, k = below.length; k < 2; r -= step) if (r < p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
+  for (let r = Math.ceil(p / step) * step, k = above.length; k < 2; r += step) if (r > p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
+}
+// @n8n-end
 
 // Plán od zvolené úrovně (ťuknutí do grafu): vstup = úroveň, SL za úroveň (zóna + slAtr × ATR),
 // cíle = další úrovně ve směru obchodu, jinak násobky ATR. Úroveň u ceny (do PLAN.zone) = vstup tržně.

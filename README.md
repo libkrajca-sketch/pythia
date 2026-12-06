@@ -16,10 +16,12 @@ js/plan.js              plán Long/Short
 js/alerts.js            upozornění v appce
 js/trades.js            deník obchodů (localStorage)
 js/sync.js              synchronizace deníku přes soukromý repo pythia-data (obchody.json)
+js/bot.js               papírový bot – pravidla v1 (čisté funkce, běží v n8n)
 js/app.js               propojení UI
 sw.js, manifest.webmanifest, icons/   instalace na plochu
 n8n/pythia-alerts.json  workflow: každých 15 min → analýza → Telegram
-tools/build-n8n.mjs     přegeneruje n8n workflow z js/analysis.js
+n8n/pythia-bot.json     workflow: papírový bot každých 15 min → pythia-data/paper.json + Telegram
+tools/build-n8n.mjs     přegeneruje oba n8n workflowy z js/analysis.js, js/plan.js, js/bot.js
 ```
 
 ## Nasazení
@@ -44,6 +46,20 @@ První běh jen označí staré signály jako viděné, nic nepošle. Pak hlás�
 silné signály s důležitostí ≥ 4, tvořící se pattern, průraz úrovně s ≥ 3 dotyky (4H a 1D).
 
 Po změně `js/analysis.js` nebo prahů spusť `node tools/build-n8n.mjs` a workflow znovu importuj.
+
+## Papírový bot (n8n)
+
+Obchoduje bez peněz podle pravidel v1 (`BOT` v `js/config.js`), stav ukládá do `pythia-data/paper.json`, zprávy posílá na Telegram.
+Appka ho ukazuje v kartě **Paper bot** (čte stejným klíčem jako synchronizace deníku).
+
+1. V n8n: **Credentials → New → Header Auth**, název `GitHub pythia-data`, Name `Authorization`, Value `Bearer github_pat_…`
+   (stejný fine-grained token jako v appce: jen repo `pythia-data`, Contents: Read and write).
+2. **Import from File → `n8n/pythia-bot.json`**. V nodech *Načíst stav* a *Uložit stav* vyber credential `GitHub pythia-data`,
+   v nodu *Telegram* Telegram credential a svoje chat ID.
+3. Jednou spusť ručně (**Execute workflow**) – vytvoří `paper.json`. Pak workflow **aktivuj**.
+
+Vypnutí: `BOT.enabled = false` → přegenerovat → importovat (čekající příkaz se zruší, nové vstupy stop), nebo workflow deaktivovat.
+Nový start od nuly: smazat `paper.json` v repozitáři `pythia-data`.
 
 ## Co dál
 

@@ -1,11 +1,11 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES } from './config.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC } from './config.js';
 import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
-import { computePlan, kellyPct, planAt } from './plan.js';
+import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
 import { createAlerts } from './alerts.js';
-import { createJournal, pnlOf, realized } from './trades.js';
+import { createJournal, pnlOf, realized, statsOf } from './trades.js';
 import { createSync } from './sync.js';
 
 const $ = id => document.getElementById(id);
@@ -62,24 +62,11 @@ function events() {
 }
 // Odkud vzít pravděpodobnost výhry pro Kellyho: deník (≥ KELLY.minTrades uzavřených) → edge čerstvého signálu na 1D → nic
 function kellyFor(x) {
-  const done = journal.all().filter(t => t.status === 'closed' && t.r != null);
-  if (done.length >= KELLY.minTrades) {
-    const win = done.filter(t => t.r > 0), loss = done.filter(t => t.r <= 0), W = win.length / done.length;
-    const R = win.length && loss.length ? (win.reduce((a, t) => a + t.r, 0) / win.length) / (-loss.reduce((a, t) => a + t.r, 0) / loss.length || 1) : x.rr;
-    return { pct: kellyPct(W, R, KELLY, done.length), src: 'deník ' + done.length + ' obchodů, úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
-  }
-  const E = edgeCache['1d'];
-  if (E && PS) {
-    const groups = PS.parts.filter(p => p.text.endsWith('(1D)')).map(p => p.text.slice(0, -5));
-    const rows = E.rows.filter(r => groups.includes(r.group) && r.n >= EDGE.minN && r[EDGE.mainH]);
-    if (rows.length) {
-      // stejný směr jako signál → jeho úspěšnost a poměr zisk/ztráta; opačný směr → obrácené
-      const r = rows.sort((a, b) => b.n - a.n)[0], m = r[EDGE.mainH], same = (r.dir > 0) === x.L;
-      const W = same ? m.win : 1 - m.win, R = m.payoff ? (same ? m.payoff : 1 / m.payoff) : 1;
-      return { pct: kellyPct(W, R, KELLY, r.n), src: 'edge: ' + r.group + ' (' + r.n + '×), úspěšnost ' + Math.round(W * 100) + ' %, zisk/ztráta ' + R.toFixed(2).replace('.', ',') };
-    }
-  }
-  return null;
+  const done = journal.all().filter(t => t.status === 'closed' && t.r != null), E = edgeCache['1d'];
+  const groups = PS ? PS.parts.filter(p => p.text.endsWith('(1D)')).map(p => p.text.slice(0, -5)) : [];
+  const k = kellyFrom(done, groups, E && PS ? E.rows : null, x, KELLY, EDGE.minN, EDGE.mainH);
+  if (k && done.length >= KELLY.minTrades) k.src = k.src.replace(/^obchody/, 'deník');
+  return k;
 }
 function plan() {
   const cap = +$('cap').value || 0, useKelly = $('risk').value === 'kelly', r = useKelly ? 1 : +$('risk').value;
@@ -217,9 +204,9 @@ function renderTrades() {
   view && view.setTrades(journal.all());
 }
 // Křivka kapitálu: start = kapitál z plánu, body = uzavřené obchody
-function equity(st) {
+function equity(st, cap = +$('cap').value || 0) {
   if (st.curve.length < 2) return '<p class="note">Křivka kapitálu se ukáže od 2 uzavřených obchodů.</p>';
-  const cap = +$('cap').value || 0, pts = [{ v: 0 }, ...st.curve], W = 600, Hh = 120, pad = 8;
+  const pts = [{ v: 0 }, ...st.curve], W = 600, Hh = 120, pad = 8;
   const vs = pts.map(x => cap + x.v), lo = Math.min(...vs), hi = Math.max(...vs), rng = hi - lo || 1;
   const X = i => pad + i * (W - 2 * pad) / (pts.length - 1), Y = v => Hh - pad - (v - lo) * (Hh - 2 * pad) / rng;
   const d = vs.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' '), end = vs[vs.length - 1], col = end >= cap ? '#22c55e' : '#ef4444';
@@ -314,6 +301,47 @@ function renderEdge() {
   }).join('') + '</tbody>';
 }
 
+/* ---------- papírový bot (běží v n8n, tady jen čtení paper.json) ---------- */
+let BS = null, botErr = '';
+async function loadBot() {
+  if (!sync.connected()) { BS = null; botErr = ''; renderBot(); return; }
+  $('bot-st').textContent = 'Načítám…';
+  try { BS = await sync.getFile(SYNC.paperPath); botErr = ''; } catch (e) { botErr = e.message || 'Načtení selhalo.'; }
+  renderBot();
+}
+function renderBot() {
+  const hm = t => new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (!sync.connected()) { $('bot-st').textContent = 'Paper bot ukládá stav do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.'; ['bot-stats', 'bot-eq', 'bot-act', 'bot-hist', 'bot-log'].forEach(id => $(id).innerHTML = ''); return; }
+  if (botErr) { $('bot-st').textContent = botErr; $('bot-st').className = 'note dn'; return; }
+  $('bot-st').className = 'note';
+  if (!BS) { $('bot-st').textContent = 'Bot zatím nic neuložil – importuj a aktivuj workflow n8n/pythia-bot.json (návod v README).'; return; }
+  const p = candles.length ? price() : BS.last?.price, L = BS.last, ageMin = L ? Math.round((Date.now() / 1000 - L.t) / 60) : null;
+  const alive = ageMin != null && ageMin <= BOT.heartbeatH * 60 + 30;
+  $('bot-st').innerHTML = (alive ? '<span class="up">● běží</span>' : '<span class="dn">● bez signálu' + (ageMin != null ? ' ' + Math.round(ageMin / 60) + ' h' : '') + '</span>') +
+    ' · kontrola ' + (L ? hm(L.t) : '—') + (L ? ' · skóre ' + L.score + ' ' + esc(L.label || '') + ' · ' + esc(L.why) : '') + (BS.pause ? ' · <span class="dn">pauza: ' + esc(BS.pause) + '</span>' : '');
+  const tr = BS.trades || [], st = statsOf(tr), act = tr.filter(t => t.status === 'open' || t.status === 'pending');
+  const open = act.filter(t => t.status === 'open').reduce((a, t) => a + pnlOf(t, p) + realized(t), 0), eq = BS.cap0 + st.pnl;
+  const sg = v => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + (v >= 0 ? '+' : '') + usd(v) + '</span>';
+  $('bot-stats').innerHTML = [
+    ['Kapitál', usd(eq) + ' <span class="note">z ' + usd(BS.cap0) + '</span>'], ['Realizovaný P&L', sg(st.pnl)], ['Otevřený P&L', sg(open)],
+    ['Uzavřené obchody', st.count], ['Úspěšnost', st.winRate == null ? '—' : Math.round(st.winRate * 100) + ' %'], ['Průměr R', st.avgR == null ? '—' : st.avgR.toFixed(2).replace('.', ',')],
+    ['Profit factor', st.pf == null ? '—' : st.pf.toFixed(2).replace('.', ',')], ['Max. propad', st.count ? '<span class="dn">' + usd(-st.maxDD) + '</span>' : '—'], ['Nejdelší série ztrát', st.count ? st.maxStreak : '—']
+  ].map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>').join('');
+  $('bot-eq').innerHTML = equity(st, BS.cap0);
+  $('bot-act').innerHTML = act.length ? act.map(t => {
+    const lv = t.status === 'open' ? pnlOf(t, p) + realized(t) : null;
+    return '<div class="tcard"><div class="top2"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · limit čeká' : ' · otevřený') + (t.tp1Done ? ' · cíl 1 ✓' : '') + '</span>' +
+      (lv == null ? '' : sg(lv)) + '</div><div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + (t.tp1Done ? ' (breakeven)' : '') + ' · cíl 1 ' + usd(t.tp1) + ' · cíl 2 ' + usd(t.tp2) + ' · ' + t.qty.toFixed(5).replace('.', ',') + ' BTC · riziko ' + usd(t.risk) + '</div>' +
+      '<div class="meta">' + esc(t.note || '') + '</div></div>';
+  }).join('') : '<p class="note">Bot teď nemá pozici ani čekající příkaz.</p>';
+  const hist = tr.filter(t => t.status === 'closed' || t.status === 'cancelled').slice(0, 30), H = ['Datum', 'Obchod', 'Vstup', 'Výstup', 'Důvod', 'P&L', 'R'];
+  $('bot-hist').innerHTML = hist.length ? '<thead><tr>' + H.map(x => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + hist.map(t => {
+    const c = [dstr(t.closedAt || t.createdAt), (t.L ? 'Long' : 'Short') + ' ' + LBL[t.tf], usd(t.entry), t.exit == null ? '—' : usd(t.exit), esc(t.reason || ''), t.pnl == null ? '—' : sg(t.pnl), t.r == null ? '—' : t.r.toFixed(2).replace('.', ',')];
+    return '<tr>' + c.map((v, i) => '<td data-l="' + H[i] + '">' + v + '</td>').join('') + '</tr>';
+  }).join('') + '</tbody>' : '<tbody><tr><td class="note">Zatím žádný uzavřený obchod.</td></tr></tbody>';
+  $('bot-log').innerHTML = (BS.log || []).slice(0, 12).map(x => '<li><time>' + hm(x.t) + '</time>' + esc(x.txt) + '</li>').join('') || '<li class="note">Zatím žádné události.</li>';
+}
+
 /* ---------- synchronizace ---------- */
 function syncStatus({ state, msg, last, connected }) {
   const t = last ? ' · naposledy ' + last.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -346,11 +374,7 @@ async function loadWeeklyLevels() {
   try { const w = await getTF('1w'); wLevels = analyze(w, { par: PAR['1w'], dur: DUR['1w'], ext: [] }).levels.map(l => ({ ...l, src: '1W' })); } catch (e) {}
 }
 function enrichLevels() {
-  const p = price(), lo = Math.min(...candles.map(c => c.low)), hi = Math.max(...candles.map(c => c.high));
-  if (tf !== '1w') A.levels.push(...wLevels.filter(l => l.p < lo * 0.99 || l.p > hi * 1.01));
-  const st = LEVELS.roundStep, { above, below } = nearLevels(A, p), add = r => A.levels.push({ p: r, n: 0, hi: 0, lo: 0, round: true });
-  for (let r = Math.floor(p / st) * st, k = below.length; k < 2; r -= st) if (r < p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
-  for (let r = Math.ceil(p / st) * st, k = above.length; k < 2; r += st) if (r > p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
+  enrichLv(A, candles, tf !== '1w' ? wLevels : [], price(), LEVELS.roundStep);
 }
 
 /* ---------- data ---------- */
@@ -400,6 +424,7 @@ async function boot() {
   }).catch(() => {});
   if (!live) renderDeriv();
   sync.start(() => checkTrades());
+  loadBot(); setInterval(() => { if (document.visibilityState === 'visible') loadBot(); }, 5 * 60 * 1000);
   if (!live) setInterval(() => {
     const l = candles[candles.length - 1]; l.close *= 1 + (Math.random() - 0.5) * 0.0012; l.high = Math.max(l.high, l.close); l.low = Math.min(l.low, l.close);
     view && view.update(l); header(); checkTrades();
@@ -454,9 +479,10 @@ $('tactive').onclick = e => {
   renderTrades();
 };
 $('edge-run').onclick = runEdge;
-$('sync-form').onsubmit = async e => { e.preventDefault(); const v = $('sync-token').value; $('sync-token').value = ''; if (v.trim()) { await sync.setToken(v); checkTrades(); } };
+$('sync-form').onsubmit = async e => { e.preventDefault(); const v = $('sync-token').value; $('sync-token').value = ''; if (v.trim()) { await sync.setToken(v); checkTrades(); loadBot(); } };
 $('sync-now').onclick = async () => { await sync.run(true); checkTrades(); };
-$('sync-off').onclick = () => sync.disconnect();
+$('sync-off').onclick = () => { sync.disconnect(); loadBot(); };
+$('bot-load').onclick = loadBot;
 $('tcsv').onclick = async () => { try { await navigator.clipboard.writeText(journal.csv()); $('tcsv-st').textContent = 'CSV zkopírováno – vlož ho do Excelu nebo Google Sheets.'; } catch (e) { $('tcsv-st').textContent = 'Kopírování se nepovedlo.'; } };
 $('cap').oninput = () => { if (A) { plan(); renderTrades(); } }; $('risk').onchange = () => A && plan();
 $('pf').onsubmit = e => e.preventDefault();

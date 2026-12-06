@@ -1,4 +1,4 @@
-# Pythia – stav projektu (5. 12. 2026)
+# Pythia – stav projektu (6. 12. 2026)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -89,10 +89,31 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Ověřeno živě 22:05: zóny, volume profile, vstup z grafu OK. Oprava: planAt bral cíl i ~50 % daleko → stejný limit
   vzdálenosti úrovní jako hlavní plán (maxLevelAtr / maxLevelPct), jinak ATR. SW pythia-v18.
 
+**6. 12. 2026 – PAPER BOT v1 (čeká na nahrat.bat + nastavení v n8n):**
+- Libor zvolil: nejdřív pravidla + paper trading; vstup „plán + edge“, výstup 50 % na TP1 + SL na vstup, kapitál 1 000 $, Kelly ¼ max 1 %.
+- js/bot.js (čisté funkce, blok @n8n): botInit / botStep. Pravidla: jen ve směru skóre (≥60 / ≤40), preferovaný plán 1D (R:R ≥ 1,5) a Kelly > 0;
+  riziko min(Kelly ¼, 1 %), pozice max 3× kapitál; limit = čekající příkaz, posouvá se s plánem, zruší se při otočení skóre / zmizení plánu / ztrátě edge;
+  vyhodnocení na uzavřených 15min svíčkách + aktuální ceně (SL i cíl v jedné svíčce → SL); 50 % na TP1 → SL na vstup → zbytek TP2.
+  Limity: max 1 pozice, 24 h pauza po SL, ztráta 2 % / 24 h, 5 % / 7 dní, kill-switch při propadu 20 % nebo BOT.enabled = false.
+- Kelly: vlastní obchody bota (≥ 10), jinak edge čerstvého 1D signálu – edge 1D (od 2017 + funding) se počítá v n8n jednou denně a ukládá do stavu.
+- n8n/pythia-bot.json (generuje tools/build-n8n.mjs): 15 min → GET paper.json (GitHub, Header Auth) → Paper bot → PUT paper.json (jen při změně / à 4 h) + Telegram.
+- plan.js: kellyFrom() a enrichLevels() přesunuty z app.js (sdílí appka i bot), blok @n8n. trades.js: statsOf(). sync.js: getFile().
+- Appka: karta „Paper bot“ (stav, skóre a důvod, statistiky, křivka od 1 000 $, aktivní obchod, historie, log). SW pythia-v19.
+- Testy: syntaxe všech souborů, simulace botStep (limit → fill → TP1 50 % → breakeven, otočení skóre, SL → pauza 24 h),
+  celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
+
 ## Další kroky
-**Na řadě:** Pak automatizace: n8n + Telegram (signály, cenové alarmy,
-stav otevřených obchodů z pythia-data), vyhodnocení deníku na pozadí.
-Později: ladit váhy SCORE podle dalších běhů edge (out-of-sample).
+**Na řadě: nastavit paper bota v n8n (README → Papírový bot), pak sbírat výsledky min. 4–8 týdnů / 20+ obchodů.**
+Pak: porovnat paper výsledky s edge, rozhodnout o testnetu (fáze 2) a pak ostrém účtu (fáze 3).
+Pozn.: detekce pivotů dívá 5 svíček dopředu → edge je mírně optimistický; paper trading je první čistý out-of-sample test.
+
+**Původně: AUTOMATICKÉ OBCHODOVÁNÍ** (Libor 5. 12. 22:05 – „automatizací jsem myslel automatické obchodování“).
+Navržený postup (rozhodne Libor):
+1. Paper trading – bot podle pravidel zakládá obchody do deníku bez peněz, měří výsledky naživo (out-of-sample).
+2. Binance Futures testnet – skutečné příkazy (vstup, SL, TP) na testovacím účtu.
+3. Ostrý účet s malým kapitálem a tvrdými limity (max. riziko/obchod, denní ztráta, kill-switch).
+Bot musí běžet na serveru (n8n nebo malý Node skript), ne v PWA; API klíč jen na serveru, bez práva výběru, s IP whitelistem.
+
 
 **Hotovo (viz výše) – původní zadání:**
 - A) Úrovně podle varianty B: na ose krátce R1/R2 (nad cenou), S1/S2 (pod cenou); v „Co teď graf říká“ role a příběh

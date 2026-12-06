@@ -148,6 +148,22 @@
 </section>
 
 <section class="band" style="padding-top:0">
+  <div class="card">
+    <h2>Paper bot · 1D</h2>
+    <p class="note" id="bot-st" style="margin:0 0 10px">…</p>
+    <div class="tstats" id="bot-stats"></div>
+    <div class="eq" id="bot-eq"></div>
+    <div id="bot-act"></div>
+    <h3 class="sub">Historie bota</h3>
+    <div class="scroll"><table class="ttab stack" id="bot-hist"></table></div>
+    <h3 class="sub">Co bot dělal</h3>
+    <ul class="hist" id="bot-log"></ul>
+    <div class="row2"><button class="btn" type="button" id="bot-load">Načíst stav bota</button></div>
+    <p class="note" style="margin:10px 0 0">Obchoduje papírově (bez peněz) podle pravidel v1: jen ve směru Pythia skóre, preferovaný plán 1D s R:R ≥ 1,5 a kladným edge (Kelly ¼, max. 1 % rizika), 50 % na cíli 1 + SL na vstup, zbytek na cíl 2. Limity: max. 1 pozice, pauza 24 h po stop-lossu, denní ztráta 2 %, týdenní 5 %. Běží v n8n každých 15 min, stav v pythia-data/paper.json. Mechanická pravidla, ne doporučení.</p>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
   <h2 style="font-size:19px;margin:6px 0 12px">Zaznamenané události</h2>
   <ul class="evs" id="evs"></ul>
 </section>

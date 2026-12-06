@@ -52,8 +52,18 @@ export function createSync(journal, onStatus) {
     return gotRemote;
   }
 
+  // Přečíst jiný JSON soubor ze stejného repozitáře (např. paper.json papírového bota). Vrací null, když soubor ještě není.
+  async function getFile(path) {
+    if (!token) return null;
+    const r = await fetch(`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}?ref=${SYNC.branch}&t=${Date.now()}`, { headers: headers(), cache: 'no-store' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('GitHub odpověděl ' + r.status + '.');
+    return JSON.parse(dec((await r.json()).content));
+  }
+
   return {
     connected: () => !!token,
+    getFile,
     setToken(t) { token = (t || '').trim() || null; sha = null; try { token ? localStorage.setItem(KEY, token) : localStorage.removeItem(KEY); } catch (e) {} return run(true); },
     disconnect() { token = null; try { localStorage.removeItem(KEY); } catch (e) {} status('off', 'Synchronizace je vypnutá.'); },
     run,

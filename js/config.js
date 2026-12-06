@@ -51,7 +51,7 @@ export const UI = { priceColor: 'change' };
 export const TRADES = { target: 'tp1', feePct: 0.04, partialPct: 50 };
 
 // Synchronizace deníku obchodů přes soukromý GitHub repozitář (iPhone ↔ PC ↔ složka Dokumenty\pythia-data)
-export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', branch: 'main', pullEverySec: 60 };
+export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', paperPath: 'paper.json', branch: 'main', pullEverySec: 60 };
 
 // Vyhodnocení edge: horizonty (svíčky), hlavní horizont pro řazení, min. počet výskytů pro důvěryhodnost, kolik svíček stáhnout
 export const EDGE = { hz: [1, 3, 7, 30], mainH: 7, minN: 15, bars: { '4h': 5000, '1d': 3500, '1w': 1000 } };
@@ -76,6 +76,15 @@ export const KELLY = { fraction: 0.25, maxPct: 3, minTrades: 10, shrinkN: 20 };
 // Deriváty (Binance Futures): funding za 8 h jako zlomek (0.0005 = 0,05 %), skok OI za den, extrémy poměru long/short účtů,
 // fundDays = kolik dní historie fundingu stáhnout (pro graf a edge)
 export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
+
+// Papírový bot (běží v n8n každých 15 min, stav v pythia-data/paper.json, appka ho jen zobrazuje).
+// enabled = kill-switch (false → nové vstupy stop, čekající příkazy se zruší), cap = počáteční papírový kapitál v USD, tf = timeframe plánu,
+// maxRiskPct = strop rizika na obchod (Kelly ¼ ho nepřekročí), maxLev = max. hodnota pozice / kapitál, maxOpen = max. současných pozic,
+// partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,
+// dayLossPct / weekLossPct = limit ztráty za 24 h / 7 dní (z počátečního kapitálu), maxDDPct = propad kapitálu, kdy se bot zastaví úplně,
+// heartbeatH = jak často uložit stav i bez změny, feePct = poplatek za stranu v %, maxHistory / maxLog = kolik obchodů / záznamů držet
+export const BOT = { enabled: true, cap: 1000, tf: '1d', maxRiskPct: 1, maxLev: 3, maxOpen: 1, partialPct: 50, cooldownH: 24,
+  dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, feePct: 0.04, maxHistory: 500, maxLog: 200 };
 
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };

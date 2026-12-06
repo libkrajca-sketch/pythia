@@ -15,6 +15,22 @@ export function pnlOf(t, exit) {
   return gross - fees;
 }
 
+// Statistiky z libovolného seznamu obchodů (deník i papírový bot)
+export function statsOf(list) {
+  const done = list.filter(t => t.status === 'closed' && t.pnl != null), wins = done.filter(t => t.pnl > 0);
+  const pnl = done.reduce((a, t) => a + t.pnl, 0), rs = done.filter(t => t.r != null), losses = done.filter(t => t.pnl <= 0);
+  const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
+  // křivka: kumulativní P&L podle data uzavření, max. propad od vrcholu, nejdelší série ztrát
+  let cum = 0, peak = 0, dd = 0, streak = 0, maxStreak = 0;
+  const curve = done.slice().sort((a, b) => a.closedAt - b.closedAt).map(t => {
+    cum += t.pnl; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+    streak = t.pnl <= 0 ? streak + 1 : 0; maxStreak = Math.max(maxStreak, streak);
+    return { t: t.closedAt, v: cum };
+  });
+  return { count: done.length, wins: wins.length, winRate: done.length ? wins.length / done.length : null, pnl, avgR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null,
+    pf: gl > 0 ? gw / gl : null, avgWin: wins.length ? gw / wins.length : null, avgLoss: losses.length ? -gl / losses.length : null, maxDD: dd, maxStreak, curve };
+}
+
 export function createJournal(onChange) {
   let list = load();
   // každá změna dostane razítko updatedAt (synchronizace podle něj pozná novější verzi obchodu)
@@ -86,20 +102,7 @@ export function createJournal(onChange) {
     return changes;
   }
 
-  function stats() {
-    const done = list.filter(t => t.status === 'closed' && t.pnl != null), wins = done.filter(t => t.pnl > 0);
-    const pnl = done.reduce((a, t) => a + t.pnl, 0), rs = done.filter(t => t.r != null), losses = done.filter(t => t.pnl <= 0);
-    const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
-    // křivka: kumulativní P&L podle data uzavření, max. propad od vrcholu, nejdelší série ztrát
-    let cum = 0, peak = 0, dd = 0, streak = 0, maxStreak = 0;
-    const curve = done.slice().sort((a, b) => a.closedAt - b.closedAt).map(t => {
-      cum += t.pnl; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
-      streak = t.pnl <= 0 ? streak + 1 : 0; maxStreak = Math.max(maxStreak, streak);
-      return { t: t.closedAt, v: cum };
-    });
-    return { count: done.length, wins: wins.length, winRate: done.length ? wins.length / done.length : null, pnl, avgR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null,
-      pf: gl > 0 ? gw / gl : null, avgWin: wins.length ? gw / wins.length : null, avgLoss: losses.length ? -gl / losses.length : null, maxDD: dd, maxStreak, curve };
-  }
+  const stats = () => statsOf(list);
 
   function csv() {
     const head = ['id', 'vytvoreno', 'tf', 'smer', 'stav', 'vstup', 'sl', 'tp1', 'tp2', 'btc', 'riziko_usd', 'exit', 'duvod', 'pnl_usd', 'r'];
