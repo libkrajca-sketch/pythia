@@ -53,3 +53,26 @@ Značka = den PO obchodním dni (bez pohledu do budoucnosti). Náhodná svíčka
 Závěr: ETF toky na 7 dní nepředpovídají – žádný edge. Silný týdenní příliv je spíš krátkodobě kontra (po 7 dnech cena spíš níž,
 po 30 dnech výš). Do skóre ani hierarchie se nepřidávají; zůstávají jako informace (karta ETF + značky v grafu).
 Znovu vyhodnotit, až bude víc dat (hlavně odlivy).
+
+## Likvidita – skluz a sweep (6. 12. 2026, tools/liq-lab.mjs, Binance 4H 2017-08 – 2026-12, 1D složené ze 4H)
+
+### Skluz (tržní vstup a stop o X % hůř, gap přes stop = plnění na open)
+| Strategie | Skluz | PF | Ø R | Σ R | do 2023 / od 2023 PF |
+|---|---|---|---|---|---|
+| Hierarchie 4H | 0 % | 2,01 | +0,54 | +83,3 | 2,25 / 1,71 |
+| Hierarchie 4H | 0,05 % | 1,95 | +0,52 | +80,4 | 2,20 / 1,64 |
+| Hierarchie 4H | 0,1 % | 1,90 | +0,50 | +77,5 | 2,15 / 1,59 |
+| Donchian 4H | 0 % | 1,91 | +0,45 | +183,4 | 1,94 / 1,89 |
+| Donchian 4H | 0,05 % | 1,79 | +0,40 | +163,6 | 1,83 / 1,75 |
+| Donchian 4H | 0,1 % | 1,68 | +0,35 | +144,8 | 1,73 / 1,62 |
+
+Hierarchie vstupuje limitem → skluz ji skoro nebolí. Donchian (tržní vstup na průrazu + široký stop) ztrácí víc, ale i při 0,1 % zůstává PF 1,68.
+Výchozí model teď: slipPct 0,05 % (MTF.bt, DON.bt, BOT) – expect v configu přepočteno.
+
+### Sweep likvidity (knot pod minimum / nad maximum N svíček a close zpět)
+Testováno 7 variant (N 20/60, pivoty, min. knot 0,3 ATR, tělo svíčky) × Long/Short × 1D/4H, obchod 2 R se skluzem 0,05 % a poplatky.
+- Jako signál otočky **nefunguje**: obchod 2R ve směru otočky PF 0,5–1,1 téměř všude, i s 1D filtrem trendu.
+- 1D, sweep minima 60 svíček (ze shluku jen první): 7 sv. **−5,8 %** proti průměru (t −3,1, n 34), záporné v obou půlkách
+  → po „vybrání stopek“ pod minimem cena spíš **pokračuje dolů**. Obrácený obchod (short) PF 1,69, ale jen 31 obchodů a výběr až po pohledu na data → nepoužívat.
+- 4H: vše kolem nuly (|t| < 2,5 při ~50 testech = šum).
+Závěr: sweep je v appce jen jako informace (událost imp 3, karta Edge měří dál), do skóre, hierarchie ani bota nejde.

@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 18:55)
+# Pythia – stav projektu (6. 12. 2026, 19:10)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -103,6 +103,15 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 19:10 – LIKVIDITA: skluz + sweep (SW pythia-v31, Libor „ano a ověř to“, výsledky v EDGE_VYSLEDKY.md):**
+- SKLUZ: slipPx / stopPx v analysis.js; tržní vstup a stop o slipPct % hůř, gap přes stop = plnění na open, limit a cíle bez skluzu.
+  MTF.bt, DON.bt i BOT.slipPct = 0,05 %. Bot (bot.js) totéž na 15min svíčkách. Ověřeno na datech (GitHub Actions): Hierarchie PF 2,01 → 1,95,
+  Donchian 1,91 → 1,79 (0,1 % → 1,68). MTF.expect a DON.expect přepočteny (karta Bot porovnává se skluzem).
+- SWEEP LIKVIDITY: událost „Sweep minima/maxima 60“ (PAR[tf].sw, imp 3, jen seznam + karta Edge, ne značka v grafu).
+  Otočku nepotvrzuje; na 1D po sweepu minima cena spíš dál klesá. Do skóre / hierarchie / bota NEpřidáno.
+- tools/liq-lab.mjs = laboratoř (spouštět přes GitHub Actions, prostředí Claude Binance nevidí). DRY_RUN bota OK, n8n přegenerováno.
+- Neřešeno (zvážit později): likvidace z Binance Futures (forceOrder WebSocket – z GitHub Actions USA nejspíš 451), order book.
+
 **6. 12. 18:55 – OPRAVA: „Potvrdit obchod“ nic nedělal (SW pythia-v30, Libor poslal video):**
 - Příčina: riziko „Kelly“ + plán „bez edge – nevstupovat“ → velikost 0 BTC. Validace pak hlásila chybně „stop-loss musí být nad vstupem“,
   a to jen do nadpisu formuláře, který byl mimo obrazovku → vypadalo to, že tlačítko nefunguje.

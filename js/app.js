@@ -191,6 +191,7 @@ const LAYER = { tech: 'Technika', fund: 'Fundament', sent: 'Sentiment', der: 'De
 // Obecný výklad podle typu značky (konkrétní čísla jsou v txt události)
 const MEANING = {
   cross: 'Křížení klouzavých průměrů ukazuje změnu střednědobého trendu. Je pomalé – často přijde až po velké části pohybu.',
+  sweep: 'Knot za minimum / maximum posledních svíček a close zpět – trh „vybral“ stopky (likviditu) za úrovní. Na historii BTC to otočku nepotvrzuje (po sweepu minima cena spíš dál klesala); edge viz karta Edge.',
   breakout: 'Close mimo rozsah posledních 60 svíček. Trh opustil dosavadní pásmo; důležité je, jestli se cena nad/pod úrovní udrží (retest).',
   pattern: 'Formace se uzavřela průrazem. Cíl se odhaduje podle výšky formace; neplatnost = návrat zpět do formace.',
   forming: 'Formace se teprve tvoří – směr rozhodne až close mimo její hrany. Do té doby jen sledovat.',
@@ -453,7 +454,7 @@ async function runMtfBt() {
       fr = [['Bez filtru fundingu <span class="note">od ' + dstr(f0) + '</span>', sg(x0.totalR, f2(x0.totalR) + ' R') + ' <span class="note">' + x0.n + '× PF ' + f2(x0.pf) + '</span>'],
         ['S filtrem fundingu', sg(x1.totalR, f2(x1.totalR) + ' R') + ' <span class="note">' + x1.n + '× PF ' + f2(x1.pf) + (MTF.fund.on ? ' · zapnutý' : ' · vypnutý') + '</span>']];
     }
-    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček ' + ST.lo.toUpperCase() + ' (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, ' +
+    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček ' + ST.lo.toUpperCase() + ' (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, skluz ' + String(MM.bt.slipPct || 0).replace('.', ',') + ' % na tržní vstup a stop, ' +
       Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MM.exit.trailAtr > 0 ? 'trailing za ' + ST.lo.toUpperCase() + ' EMA' + MM.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
@@ -474,7 +475,7 @@ async function runDonBt(ST, P, nB) {
     const r = donBacktest(c4, P), a = donBacktest(c4, P, { to: cut }).stats, b = donBacktest(c4, P, { from: cut }).stats, S = r.stats;
     const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
     $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Vstup na open další svíčky, riziko ' + P.bt.riskPct + ' % na obchod, poplatek ' + String(P.bt.feePct).replace('.', ',') + ' %/strana, ' +
-      'SL ' + P.slAtr + '× ATR, bez cíle, trailing za kanál ' + P.exitN + ' svíček. Bez skluzu. Minulost nezaručuje budoucnost.';
+      'SL ' + P.slAtr + '× ATR, bez cíle, trailing za kanál ' + P.exitN + ' svíček. Skluz ' + String(P.bt.slipPct || 0).replace('.', ',') + ' % na vstup a stop (gap přes stop = open). Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
       ['Do ' + dstr(cut), sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od ' + dstr(cut), sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>']]

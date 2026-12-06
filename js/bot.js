@@ -26,6 +26,10 @@ export function botPnl(t, exit, qty, feePct) {
   return gross - (t.entry + exit) * qty * feePct / 100;
 }
 export const botEquity = st => st.cap0 + st.trades.filter(t => t.status === 'closed').reduce((a, t) => a + t.pnl, 0);
+// Skluz (B.slipPct): tržní vstup a stop (stop-market) se plní o slipPct % hůř; když 15min svíčka otevře už za stopem (gap), plní se na open.
+// Limitní vstup a cíle bez skluzu. Stejný model jako backtest (slipPx / stopPx v analysis.js).
+const bslip = (px, buy, B) => px * (1 + (buy ? 1 : -1) * (B.slipPct || 0) / 100);
+const bstop = (t, b, B) => bslip(b.open != null ? (t.L ? Math.min(t.sl, b.open) : Math.max(t.sl, b.open)) : t.sl, !t.L, B);
 export const botActive = st => st.trades.filter(t => t.status === 'open' || t.status === 'pending');
 
 // Jeden krok bota. m = { bars: 15min svíčky (rostoucí čas), price, score: {score, bias, label}, pick: preferovaný plán nebo null,
@@ -53,10 +57,10 @@ export function botStep(st, m, B, now) {
         Object.assign(t, { status: 'open', openedAt: Math.max(b.time, t.createdAt), updatedAt: now * 1000 });
         say('📥 ' + side(t) + ' otevřen limitem za ' + busd(t.entry) + '\nSL ' + busd(t.sl) + ' · cíl 1 ' + btp1(t) + ' · cíl 2 ' + btp2(t));
         // ve svíčce naplnění jen kontrola SL (pořadí uvnitř svíčky neznáme)
-        if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, t.sl, 'stop-loss', b.time); break; }
+        if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, bslip(t.sl, !t.L, B), 'stop-loss', b.time); break; }
         continue;
       }
-      if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, t.sl, (t.tp1 == null ? (t.L ? t.sl > t.sl0 : t.sl < t.sl0) : t.tp1Done) ? (t.sl === t.entry ? 'breakeven' : 'trailing stop') : 'stop-loss', b.time); break; }
+      if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, bstop(t, b, B), (t.tp1 == null ? (t.L ? t.sl > t.sl0 : t.sl < t.sl0) : t.tp1Done) ? (t.sl === t.entry ? 'breakeven' : 'trailing stop') : 'stop-loss', b.time); break; }
       if (!t.tp1Done && t.tp1 != null && (t.L ? b.high >= t.tp1 : b.low <= t.tp1)) {
         const q = t.qty * B.partialPct / 100, pnl = botPnl(t, t.tp1, q, B.feePct);
         t.parts = [...(t.parts || []), { qty: q, price: t.tp1, pnl, at: b.time }];
@@ -116,7 +120,7 @@ export function botStep(st, m, B, now) {
   else if (!(k.pct > 0)) why = 'bez edge (Kelly 0) – ' + k.src;
   else if (p.L ? !(p.sl < p.entry && (p.tp1 == null || p.entry < p.tp1)) : !(p.sl > p.entry && (p.tp1 == null || p.entry > p.tp1))) why = 'nesmyslné úrovně plánu';
   if (!why) {
-    const market = p.how === 'tržně teď', entry = market ? m.price : p.entry;
+    const market = p.how === 'tržně teď', entry = market ? bslip(m.price, p.L, B) : p.entry;
     const t = { id: 'b' + now.toString(36), bot: true, createdAt: now, tf: m.tf, L: p.L, entry, sl: p.sl, sl0: p.sl, tp1: p.tp1 ?? null, tp2: p.tp2,
       target: 'tp2', status: market ? 'open' : 'pending', openedAt: market ? now : null, exit: null, closedAt: null, reason: null, pnl: null, r: null,
       note: m.note || ('skóre ' + m.score.score + ' · Kelly ' + k.pct.toFixed(2).replace('.', ',') + ' % (' + k.src + ')'), scanFrom: now, updatedAt: now * 1000 };

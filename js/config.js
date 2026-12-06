@@ -7,11 +7,12 @@ export const LBL = { '4h': '4H', '1d': '1D', '1w': '1W' };
 
 // Parametry detekce podle timeframe
 // cl = tolerance shlukování úrovní, rng = max šířka konsolidace, neck = min hloubka dvojitého vrcholu/dna,
-// flat = sklon „ploché“ hrany za svíčku, fit = max odchylka bodu od proložené hrany, view = počet svíček na obrazovce
+// flat = sklon „ploché“ hrany za svíčku, fit = max odchylka bodu od proložené hrany, view = počet svíček na obrazovce,
+// sw = sweep likvidity za minimum / maximum tolika předchozích svíček (0 = vypnuto; jen karta Edge, viz analysis.js)
 export const PAR = {
-  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150 },
-  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300 },
-  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260 }
+  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150, sw: 60 },
+  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300, sw: 60 },
+  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260, sw: 60 }
 };
 
 // Plán obchodu (doladíme)
@@ -86,9 +87,9 @@ export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh
 // partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,
 // dayLossPct / weekLossPct = limit ztráty za 24 h / 7 dní (z počátečního kapitálu), maxDDPct = propad kapitálu, kdy se bot zastaví úplně,
 // mode = 'mtf' (hierarchie 1W → 1D → 4H, riziko = maxRiskPct × MTF.risk, bez Kellyho) nebo 'score' (Pythia skóre + plán 1D + Kelly ¼, verze v1),
-// heartbeatH = jak často uložit stav i bez změny, feePct = poplatek za stranu v %, maxHistory / maxLog = kolik obchodů / záznamů držet
+// heartbeatH = jak často uložit stav i bez změny, feePct = poplatek za stranu v %, slipPct = skluz v % na tržní vstup a stop (gap přes stop = open), maxHistory / maxLog = kolik obchodů / záznamů držet
 export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct: 1, maxLev: 3, maxOpen: 1, partialPct: 50, cooldownH: 24,
-  dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, feePct: 0.04, maxHistory: 500, maxLog: 200 };
+  dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, feePct: 0.04, slipPct: 0.05, maxHistory: 500, maxLog: 200 };
 
 // Hierarchie timeframů 1W → 1D → 4H (mtfAt / mtfBacktest v analysis.js).
 // w: týdenní režim – close vs. EMA[0] a EMA[0] vs. EMA[1] → Býčí / Medvědí / Neutrální (povolený směr).
@@ -112,7 +113,7 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 //    Bez dat fundingu (bot: Binance i OKX nedostupné) se filtr neuplatní.
 // exit: po cíli 1 se SL posouvá za 4H EMA[0] − trailAtr × ATR (jen ve směru zisku); tp2 = false → žádný pevný cíl 2, zbytek jede trailingem
 //    (backtest 2018–2026: +45 R místo +16 R, stabilní pro trailAtr 0,25–1). trailAtr = 0 → vypnuto, cíl 2 = tpR[1].
-// bt: backtest – riskPct = riziko na obchod při násobku 1, partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
+// bt: backtest – riskPct = riziko na obchod při násobku 1, slipPct = skluz v % na tržní vstup a stop (limit a cíle bez skluzu), partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
 export const MTF = {
   sides: 'both',
   w: { ema: [20, 50] },
@@ -125,8 +126,9 @@ export const MTF = {
   fund: { on: true, days: 7, minShort: 0, maxLong: null },
   // expect = co čekat od paper bota podle backtestu (2018–2026, 154 obchodů, ADX 20) – karta Bot porovnává s realitou;
   // sdR = směrodatná odchylka R jednoho obchodu (pro pásmo „ještě v normě“ = průměr ± 2 · sdR / √n), since = od kdy bot jede podle hierarchie
-  expect: { win: 0.49, avgR: 0.55, pf: 2.02, perYear: 16.8, mdd: 0.10, sdR: 2.32, since: '2026-12-06', minN: 10 },
-  bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
+  // 6. 12. 2026 přepočteno se skluzem 0,05 % (tools/liq-lab.mjs): bez skluzu PF 2,01 / Ø +0,54 R → se skluzem PF 1,95 / Ø +0,52 R
+  expect: { win: 0.49, avgR: 0.52, pf: 1.95, perYear: 16.8, mdd: 0.11, sdR: 2.31, since: '2026-12-06', minN: 10 },
+  bt: { riskPct: 1, feePct: 0.04, slipPct: 0.05, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
 // ETF toky (US spot Bitcoin ETF). Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0 – nutno uvádět.
@@ -152,8 +154,9 @@ export const STRATS = [
 // Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
 // slAtr = počáteční SL v ATR, dEma = 1D filtr trendu. Backtest 2017–2026 (n 20): 44,6 obchodů/rok, 34 %, PF 1,89, 9 z 10 let kladných.
 export const DON = { n: 20, exitN: 10, slAtr: 2, dEma: 50,
-  bt: { riskPct: 1, feePct: 0.04, maxLev: 3 },
-  expect: { win: 0.34, avgR: 0.44, pf: 1.89, perYear: 44.6, mdd: 0.10, sdR: 2.9, since: '2026-12-06', minN: 15 } };
+  bt: { riskPct: 1, feePct: 0.04, slipPct: 0.05, maxLev: 3 },
+  // se skluzem 0,05 % (6. 12. 2026): PF 1,91 → 1,79, Ø +0,45 → +0,40 R; skluz 0,1 % → PF 1,68
+  expect: { win: 0.33, avgR: 0.40, pf: 1.79, perYear: 44.1, mdd: 0.10, sdR: 2.63, since: '2026-12-06', minN: 15 } };
 
 // Upozornění – výchozí nastavení
 // maxAgeDays = upozornit jen na události mladší než tolik dní (dřív se při dočtení ETF dat ohlásila celá historie)
