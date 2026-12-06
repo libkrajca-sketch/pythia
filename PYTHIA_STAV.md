@@ -103,6 +103,9 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 2026 15:50 – NASAZOVÁNÍ PŘÍMO Z CLAUDA:** Claude GitHub App nainstalovaná na pythia + pythia-data. Claude teď commituje a pushuje
+přímo do repa (bez nahrat.bat a bez zapnutého PC). Na PC před vlastní úpravou vždy nejdřív git pull (nahrat.bat to dělá).
+
 ### ▶ ODPOLEDNÍ NASAZENÍ 6. 12. 2026 – checklist (Libor)
 14:05: soubory zapsal Claude přímo do C:\Users\libkr\Documents\pythia (v3 + odpolední doplňky níže).
 1. Spustit nahrat.bat (nahraje i tools/paper-bot.yml s checkout@v5 z rána).
