@@ -143,6 +143,8 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   5denní součet ≥ 2 mld. $; čas značky = den PO obchodním dni (bez pohledu do budoucnosti). Jdou do grafu i do karty Edge (1D).
 - Appka: karta „ETF toky“ (poslední den, 5 a 20 dní, série přílivu/odlivu, celkem od 1/2024, majetek ETF, zdroj). Čte přes synchronizaci.
 - Ověřeno: etfEvents na syntetických datech, DRY_RUN bota (krok ETF), karta headless s mock daty. n8n přegenerováno.
+- 14:38 OVĚŘENO ŽIVĚ: GitHub Actions stáhl data z TFTC, karta ETF v appce: poslední den 4. 12. −536 mil. $, 5 dní −1,80 mld. $,
+  20 dní −6,71 mld. $, 2 dny odlivu, celkem od 1/2024 +49,45 mld. $, majetek 56,0 mld. $.
 - Zbytek fáze 2 (zprávy → Claude skóre) – potřebuje API klíč Anthropic (secret ANTHROPIC_API_KEY) → příště.
 - Po nasbírání: zkontrolovat v kartě Edge skupiny „ETF velký příliv ↑ / odliv ↓“, „ETF týdenní …“; případně přidat do SCORE / filtru hierarchie.
 
