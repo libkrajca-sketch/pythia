@@ -122,6 +122,13 @@ export const MTF = {
   bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
+// ETF toky (US spot Bitcoin ETF). Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0 – nutno uvádět.
+// Paper bot (GitHub Actions) data jednou za checkH hodin stáhne a uloží zeštíhlená do pythia-data/<path>; appka je čte přes synchronizaci.
+// gap = velký den stejného směru nejdřív po tolika obchodních dnech (série se nepočítá víckrát), bigDay = den s přílivem / odlivem ≥ tolik USD je značka v grafu (vrstva Fundament), week = součet za weekDays obchodních dní ≥ tolik = silnější značka.
+// Značka se dává na den PO obchodním dni (data vycházejí po zavření US trhu) – edge tak nepočítá s budoucností.
+export const ETF = { path: 'etf.json', src: 'https://www.tftc.io/bitcoin-etf-flows/data.json', checkH: 6, bigDay: 500e6, gap: 3, week: 2e9, weekDays: 5,
+  credit: 'Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0' };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

@@ -4,7 +4,7 @@
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
-import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF } from '../js/config.js';
+import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF } from '../js/config.js';
 import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
@@ -86,8 +86,31 @@ async function telegram(text) {
   } catch (e) { log('Telegram', e.message); }
 }
 
+// ETF toky: jednou za ETF.checkH hodin stáhnout data TFTC a při novém dni uložit zeštíhlená do pythia-data/etf.json
+let etfChanged = false;
+async function updateEtf(st) {
+  if (st.etfChecked && now - st.etfChecked < ETF.checkH * 3600) return;
+  st.etfChecked = now; etfChanged = true;   // uložit čas kontroly i při chybě (aby se nezkoušelo každých 15 min)
+  try {
+    const j = await getJSON(ETF.src);
+    if (!j || !Array.isArray(j.days) || !j.days.length) throw new Error('neočekávaný formát');
+    if (j.updatedThrough === st.etfThrough) { log('ETF beze změny (' + j.updatedThrough + ')'); return; }
+    const out = { source: ETF.credit, updatedThrough: j.updatedThrough, fetched: new Date(now * 1000).toISOString(),
+      days: j.days.filter(x => x && x.date && x.netFlowUsd != null).map(x => ({ d: x.date, f: x.netFlowUsd, a: x.totalNetAssetsUsd ?? null, p: x.btcCloseUsd ?? null })) };
+    if (DRY) { log('ETF DRY_RUN', out.days.length, 'dní do', out.updatedThrough); return; }
+    const url = `https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${ETF.path}`;
+    const g = await fetch(url + '?ref=' + SYNC.branch, { headers: ghH() }), sha = g.ok ? (await g.json()).sha : null;
+    const body = { message: 'Pythia ETF toky do ' + out.updatedThrough, branch: SYNC.branch, content: Buffer.from(JSON.stringify(out), 'utf8').toString('base64') };
+    if (sha) body.sha = sha;
+    const r = await fetch(url, { method: 'PUT', headers: { ...ghH(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('GitHub ' + r.status + ' při ukládání ' + ETF.path);
+    st.etfThrough = out.updatedThrough; log('ETF uloženo:', out.days.length, 'dní do', out.updatedThrough);
+  } catch (e) { log('ETF nedostupné:', e.message); }
+}
+
 async function main() {
   const { st, sha } = await loadState();
+  await updateEtf(st);
 
   // trh: 15min (vyhodnocení obchodů), 4H / 1D / 1W (skóre a plán), Fear & Greed, funding (pokud jde)
   const [bars, c4h, c1d, c1w] = await Promise.all([get('15m'), get('4h'), get('1d'), get('1w')]);
@@ -125,7 +148,7 @@ async function main() {
     if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
     Object.assign(res.st.last, { funding: fundOk, fundSrc, host, mtf: { w: W.label, d: D.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
     log('cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : '4H čeká', '| →', res.st.last.why);
-    if (res.changed) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
+    if (res.changed || etfChanged) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
     if (!DRY) for (const m of res.msgs) await telegram(m); else res.msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
     return;
   }
@@ -158,7 +181,7 @@ async function main() {
   log('cena', Math.round(price), '| skóre', PS.score, PS.label, '| plán', pick ? (pick.L ? 'Long' : 'Short') + ' R:R ' + pick.rr.toFixed(2) : '—',
     '| Kelly', kelly ? kelly.pct.toFixed(2) + ' % (' + kelly.src + ')' : '—', '| →', res.st.last.why, '| funding', fundOk ? 'ano' : 'ne');
 
-  if (res.changed || edgeNew) {
+  if (res.changed || edgeNew || etfChanged) {
     if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length);
     else { await saveState(res.st, sha); log('paper.json uložen'); }
   }

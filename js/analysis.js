@@ -191,6 +191,25 @@ export function derivEvents(d, D) {
   return ev;
 }
 
+// Události z ETF toků (vrstva 'fund'). days = [{ d: 'YYYY-MM-DD', f: čistý tok v USD }] (rostoucí), E = ETF z configu.
+// Čas události = den po obchodním dni (data jsou známá až po zavření US trhu).
+export function etfEvents(days, E) {
+  const ev = [], bn = v => (v >= 0 ? '+' : '−') + (Math.abs(v) / 1e9).toFixed(2).replace('.', ',') + ' mld. $';
+  let lastWeek = -99, lastBig = { 1: -99, '-1': -99 };
+  days.forEach((x, k) => {
+    const t = Date.parse(x.d + 'T00:00:00Z') / 1000 + 86400, sd = x.f > 0 ? 1 : -1;
+    if (Math.abs(x.f) >= E.bigDay && k - lastBig[sd] >= E.gap && (lastBig[sd] = k, true)) ev.push({ t, layer: 'fund', group: x.f > 0 ? 'ETF velký příliv ↑' : 'ETF velký odliv ↓', dir: x.f > 0 ? 1 : -1, imp: 3,
+      short: 'ETF ' + bn(x.f), title: (x.f > 0 ? 'Velký příliv do' : 'Velký odliv z') + ' BTC ETF (' + bn(x.f) + ' za ' + x.d.split('-').reverse().join('. ').replace(/^0/, '') + ')',
+      txt: 'Čistý tok všech US spot Bitcoin ETF za jeden obchodní den.' });
+    if (k >= E.weekDays - 1 && k - lastWeek >= E.weekDays) {
+      const w = days.slice(k - E.weekDays + 1, k + 1).reduce((a, y) => a + y.f, 0);
+      if (Math.abs(w) >= E.week) { lastWeek = k; ev.push({ t, layer: 'fund', group: w > 0 ? 'ETF týdenní příliv ↑' : 'ETF týdenní odliv ↓', dir: w > 0 ? 1 : -1, imp: 4,
+        short: 'ETF ' + E.weekDays + 'd ' + bn(w), title: 'ETF za ' + E.weekDays + ' obchodních dní ' + bn(w), txt: (w > 0 ? 'Silná poptávka institucí přes ETF.' : 'Instituce přes ETF prodávají.') }); }
+    }
+  });
+  return ev;
+}
+
 // Vyhodnocení edge: pro každou skupinu signálů výnos ve směru signálu po H svíčkách (od close signální svíčky),
 // úspěšnost (výnos > 0) a srovnání s náhodnou svíčkou (průměrný výnos všech svíček ve stejném směru).
 // hz = horizonty v počtu svíček, např. [1, 3, 7, 30]

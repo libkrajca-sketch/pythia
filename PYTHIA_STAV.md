@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 14:20)
+# Pythia – stav projektu (6. 12. 2026, 14:55)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -126,9 +126,25 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - 14:06 NASAZENO (commit f3385d4), workflow zelený. 14:10 oprava: backtest v appce padal („Cannot access 'sg'“) → opraveno, SW pythia-v21.
   Appka ověřena živě: karta Hierarchie (1W Medvědí, 1D Extrémní volatilita → neobchodovat), backtest 117 obch. +46,15 R PF 1,71.
 - Telegram: Libor odložil (bot jede bez zpráv).
+- 14:20 oprava bota: stav se ukládá i při změně rozhodnutí (dřív jen při obchodu / à 4 h → karta ukazovala starý stav).
+  Karta bota: nadpis „Paper bot · hierarchie 1W → 1D → 4H“, popis podle aktuálních pravidel (z configu).
+- 14:22 OVĚŘENO ŽIVĚ: běh bota 14:20 – „1W Medvědí · 1D Extrémní volatilita ↓ · neobchodovat · funding OKX“.
+  → OKX z GitHub Actions funguje, filtr fundingu má data. Checklist nasazení body 1–5 splněny, bod 6 (Telegram) odložen.
 - Telegram: návod poslán (BotFather → token, getUpdates → chat id, GitHub secrets TELEGRAM_TOKEN / TELEGRAM_CHAT_ID).
 - Ověřeno: backtest beze změny (117 obch., +47 R), test filtru na syntetickém fundingu (Shorty zablokovány), DRY_RUN bota (limit u EMA20),
   appka headless: plán „Preferovaný / Proti hierarchii“, karta hierarchie, bez chyb v konzoli. n8n přegenerováno.
+
+### Fáze 2 – ETF toky (6. 12. 14:55, čeká na nahrat.bat + Run workflow, SW pythia-v22)
+- Zdroj: The Commoner Bitcoin ETF Tracker by TFTC – tftc.io/bitcoin-etf-flows/data.json (zdarma, CC BY 4.0, uvádět zdroj),
+  denní čisté toky všech US spot BTC ETF od 11. 1. 2024 (USD), majetek ETF, close BTC. Ověřeno 6. 12.: data do 4. 12. 2026.
+- Paper bot (GitHub Actions) jednou za 6 h (ETF.checkH) stáhne data a při novém dni uloží zeštíhlená do pythia-data/etf.json
+  ({ source, updatedThrough, days: [{ d, f, a, p }] }); stav st.etfChecked / st.etfThrough v paper.json.
+- analysis.js etfEvents(days, ETF): vrstva Fundament – velký den ≥ 500 mil. $ (max. 1 za 3 obchodní dny stejného směru),
+  5denní součet ≥ 2 mld. $; čas značky = den PO obchodním dni (bez pohledu do budoucnosti). Jdou do grafu i do karty Edge (1D).
+- Appka: karta „ETF toky“ (poslední den, 5 a 20 dní, série přílivu/odlivu, celkem od 1/2024, majetek ETF, zdroj). Čte přes synchronizaci.
+- Ověřeno: etfEvents na syntetických datech, DRY_RUN bota (krok ETF), karta headless s mock daty. n8n přegenerováno.
+- Zbytek fáze 2 (zprávy → Claude skóre) – potřebuje API klíč Anthropic (secret ANTHROPIC_API_KEY) → příště.
+- Po nasbírání: zkontrolovat v kartě Edge skupiny „ETF velký příliv ↑ / odliv ↓“, „ETF týdenní …“; případně přidat do SCORE / filtru hierarchie.
 
 ### Co je v nasazení (stav k 11:00)
 **Hierarchie v3 = výchozí nastavení (MTF v config.js):**
@@ -151,7 +167,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 **Po nasazení (další týdny):**
 - Nechat bota běžet bez změn parametrů min. 4–8 týdnů / 20 obchodů, pak porovnat s backtestem (úspěšnost ~46 %, Ø R ~0,4).
 - Funding filtr: sledovat v paper výsledcích (vzorek z backtestu jen 5 vyřazených shortů).
-- Fáze 2 (zprávy → Claude skóre, ETF toky) – zatím odloženo, potřebuje API klíč Claude a zdroj ETF toků.
+- Fáze 2: ETF toky hotové (14:55); zprávy → Claude skóre čeká na API klíč.
 - Rozhodnout o Shortech a filtru úrovní podle paper dat + walk-forward.
 
 **6. 12. 2026 ~10:40 – VYLEPŠENÍ HIERARCHIE v2 (Libor: „ano, zanes to do plánu“; čeká na nahrat.bat, SW pythia-v20):**

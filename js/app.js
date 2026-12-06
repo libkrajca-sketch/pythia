@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
@@ -26,7 +26,7 @@ const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null;
+let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [];
 
 /* ---------- render ---------- */
 function header() {
@@ -267,6 +267,28 @@ function renderMtf() {
     '<div class="note">' + (s.how === 'limit' ? 'Limitní příkaz ' + usd(s.entry) + ' (platí do další 4H svíčky)' : 'Vstup ~' + usd(s.entry)) + ' · SL ' + usd(s.sl) + ' · cíl 1 ' + usd(s.tp1) + (s.tp2 == null ? ' (' + Math.round(MTF.bt.partial * 100) + ' %), pak SL na vstup a trailing za 4H EMA' + MTF.h4.ema[0] + ' − ' + String(MTF.exit.trailAtr).replace('.', ',') + ' ATR' : ' · cíl 2 ' + usd(s.tp2)) + ' · R:R ' + s.rr.toFixed(2).replace('.', ',') + ' · riziko ' + String(riskPct).replace('.', ',') + ' % kapitálu</div>' +
     '<div class="row2" style="margin-top:8px"><button class="btn primary" type="button" id="mtf-trade">Realizovat obchod</button></div></div>';
 }
+/* ---------- ETF toky (data ukládá paper bot do pythia-data/etf.json) ---------- */
+async function loadEtf() {
+  if (!sync.connected()) { renderEtf('Data ETF ukládá paper bot do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.'); return; }
+  try { ETFD = await sync.getFile(ETF.path); } catch (e) { renderEtf('Načtení ETF dat selhalo: ' + e.message); return; }
+  if (!ETFD || !ETFD.days || !ETFD.days.length) { renderEtf('Zatím žádná data – paper bot je stáhne při příštím běhu (jednou za ' + ETF.checkH + ' h).'); return; }
+  etfEv = etfEvents(ETFD.days, ETF); renderEtf();
+}
+function renderEtf(msg) {
+  $('etf-src').textContent = ETF.credit + (ETFD && ETFD.updatedThrough ? ' · data do ' + dstr(Date.parse(ETFD.updatedThrough + 'T00:00:00Z') / 1000) : '');
+  if (msg) { $('etf').innerHTML = '<li class="note">' + esc(msg) + '</li>'; return; }
+  const d = ETFD.days, n = d.length, sum = k => d.slice(-k).reduce((a, x) => a + x.f, 0), last = d[n - 1];
+  const bn = v => (v >= 0 ? '+' : '−') + (Math.abs(v) >= 1e9 ? (Math.abs(v) / 1e9).toFixed(2).replace('.', ',') + ' mld. $' : Math.round(Math.abs(v) / 1e6) + ' mil. $');
+  const sg = v => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + bn(v) + '</span>';
+  let streak = 0; for (let k = n - 1; k >= 0 && Math.sign(d[k].f) === Math.sign(last.f) && d[k].f !== 0; k--) streak++;
+  const cum = d.reduce((a, x) => a + x.f, 0), aum = [...d].reverse().find(x => x.a);
+  const rows = [['Poslední den (' + dstr(Date.parse(last.d + 'T00:00:00Z') / 1000) + ')', sg(last.f)], ['5 obchodních dní', sg(sum(5))], ['20 obchodních dní', sg(sum(20))],
+    ['Série', streak + ' ' + (streak === 1 ? 'den' : streak < 5 ? 'dny' : 'dní') + ' ' + (last.f >= 0 ? 'přílivu' : 'odlivu')], ['Celkem od 1/2024', sg(cum)]];
+  if (aum) rows.push(['Majetek ETF', (aum.a / 1e9).toFixed(1).replace('.', ',') + ' mld. $']);
+  $('etf').innerHTML = rows.map(([a, b]) => '<li><span>' + a + '</span><b>' + b + '</b></li>').join('') +
+    '<li class="note">Velké dny (≥ ' + Math.round(ETF.bigDay / 1e6) + ' mil. $) a ' + ETF.weekDays + 'denní součty ≥ ' + (ETF.week / 1e9).toFixed(0) + ' mld. $ jsou v grafu jako značky (vrstva Fundament) a jdou do karty Edge.</li>';
+}
+
 async function runMtfBt() {
   if (!live) { $('mtf-bt-st').textContent = 'Backtest běží jen na živém webu (potřebuje historii z Binance).'; return; }
   $('mtf-run').disabled = true; $('mtf-bt-st').textContent = 'Stahuji 4H historii od 2017 (~20 dotazů) a počítám…';
@@ -336,7 +358,7 @@ async function runEdge() {
   try {
     let c = candles;
     if (live) { try { c = await fetchKlinesAll(t, EDGE.bars[t]); } catch (e) { c = candles; } }
-    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: [...sentEv, ...derEv] });
+    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: [...sentEv, ...derEv, ...etfEv] });
     edgeCache[t] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (t === tf) renderEdge();
   } catch (e) { $('edge-st').textContent = 'Výpočet selhal: ' + e.message; }
@@ -424,7 +446,7 @@ function countdown() {
   $('cd').textContent = (dd ? dd + ' d ' : '') + Math.floor(t / 3600) + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 }
 function renderAll() {
-  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv, ...derEv] });
+  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv, ...derEv, ...etfEv] });
   enrichLevels();
   computeScore();
   header(); say(); events(); plan();
@@ -483,13 +505,13 @@ async function boot() {
   // ostatní timeframy pro Pythia skóre (na pozadí)
   Promise.all(['4h', '1w'].map(k => getTF(k).catch(() => null))).then(() => { computeScore(); plan(); });
   // deriváty (funding, OI, long/short) – pak přepočítat graf, a teprve potom edge 1D na pozadí (pro Kellyho)
-  if (live) fetchDeriv(DERIV.fundDays).then(d => { DV = d; derEv = derivEvents(d, DERIV); renderDeriv(); renderAll(); }).catch(() => renderDeriv())
-    .then(() => fetchKlinesAll('1d', EDGE.bars['1d'])).then(c => {
-    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: [...sentEv, ...derEv] });
+  if (live) Promise.all([fetchDeriv(DERIV.fundDays).then(d => { DV = d; derEv = derivEvents(d, DERIV); renderDeriv(); }).catch(() => renderDeriv()), loadEtf()])
+    .then(() => { renderAll(); computeScore(); }).then(() => fetchKlinesAll('1d', EDGE.bars['1d'])).then(c => {
+    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: [...sentEv, ...derEv, ...etfEv] });
     edgeCache['1d'] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (tf === '1d') renderEdge(); plan();
   }).catch(() => {});
-  if (!live) renderDeriv();
+  if (!live) { renderDeriv(); loadEtf(); }
   sync.start(() => checkTrades());
   loadBot(); setInterval(() => { if (document.visibilityState === 'visible') loadBot(); }, 5 * 60 * 1000);
   if (!live) setInterval(() => {
