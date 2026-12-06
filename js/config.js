@@ -77,7 +77,7 @@ export const KELLY = { fraction: 0.25, maxPct: 3, minTrades: 10, shrinkN: 20 };
 // fundDays = kolik dní historie fundingu stáhnout (pro graf a edge)
 export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
 
-// Papírový bot (běží v n8n každých 15 min, stav v pythia-data/paper.json, appka ho jen zobrazuje).
+// Papírový bot (běží na GitHub Actions každých 15 min – tools/paper-bot.mjs, případně v n8n, stav v pythia-data/paper.json, appka ho jen zobrazuje).
 // enabled = kill-switch (false → nové vstupy stop, čekající příkazy se zruší), cap = počáteční papírový kapitál v USD, tf = timeframe plánu,
 // maxRiskPct = strop rizika na obchod (Kelly ¼ ho nepřekročí), maxLev = max. hodnota pozice / kapitál, maxOpen = max. současných pozic,
 // partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,

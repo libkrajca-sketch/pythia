@@ -301,7 +301,7 @@ function renderEdge() {
   }).join('') + '</tbody>';
 }
 
-/* ---------- papírový bot (běží v n8n, tady jen čtení paper.json) ---------- */
+/* ---------- papírový bot (běží na GitHub Actions, tady jen čtení paper.json) ---------- */
 let BS = null, botErr = '';
 async function loadBot() {
   if (!sync.connected()) { BS = null; botErr = ''; renderBot(); return; }
@@ -314,7 +314,7 @@ function renderBot() {
   if (!sync.connected()) { $('bot-st').textContent = 'Paper bot ukládá stav do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.'; ['bot-stats', 'bot-eq', 'bot-act', 'bot-hist', 'bot-log'].forEach(id => $(id).innerHTML = ''); return; }
   if (botErr) { $('bot-st').textContent = botErr; $('bot-st').className = 'note dn'; return; }
   $('bot-st').className = 'note';
-  if (!BS) { $('bot-st').textContent = 'Bot zatím nic neuložil – importuj a aktivuj workflow n8n/pythia-bot.json (návod v README).'; return; }
+  if (!BS) { $('bot-st').textContent = 'Bot zatím nic neuložil – na GitHubu v repozitáři pythia → Actions → Pythia paper bot → Run workflow (návod v README).'; return; }
   const p = candles.length ? price() : BS.last?.price, L = BS.last, ageMin = L ? Math.round((Date.now() / 1000 - L.t) / 60) : null;
   const alive = ageMin != null && ageMin <= BOT.heartbeatH * 60 + 30;
   $('bot-st').innerHTML = (alive ? '<span class="up">● běží</span>' : '<span class="dn">● bez signálu' + (ageMin != null ? ' ' + Math.round(ageMin / 60) + ' h' : '') + '</span>') +

@@ -103,7 +103,14 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
-**Na řadě: nastavit paper bota v n8n (README → Papírový bot), pak sbírat výsledky min. 4–8 týdnů / 20+ obchodů.**
+**6. 12. 2026 07:10 – bot přesunut na GitHub Actions (zdarma, Libor nemá placené n8n):**
+- tools/paper-bot.mjs (importuje přímo js/analysis.js, plan.js, bot.js), .github/workflows/paper-bot.yml (cron */15, Run workflow ručně),
+  package.json {"type":"module"}. Secrets v repu pythia: PYTHIA_DATA_TOKEN (povinný), TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
+- Binance spot z GitHubu (USA) → 451, fallback data-api.binance.vision; funding (fapi) blokovaný → bot jede bez derivátových signálů (st.last.funding).
+- Při chybě běhu pošle zprávu na Telegram. n8n workflow zůstává jako alternativa.
+
+**Na řadě: přidat secrets v repu pythia + Run workflow (README → Papírový bot), ověřit první běh, pak sbírat výsledky min. 4–8 týdnů / 20+ obchodů.**
+Otevřené: funding z GitHubu nejspíš nepůjde → zvážit jiný zdroj fundingu (OKX/Bybit) nebo zápis fundingu z appky.
 Pak: porovnat paper výsledky s edge, rozhodnout o testnetu (fáze 2) a pak ostrém účtu (fáze 3).
 Pozn.: detekce pivotů dívá 5 svíček dopředu → edge je mírně optimistický; paper trading je první čistý out-of-sample test.
 

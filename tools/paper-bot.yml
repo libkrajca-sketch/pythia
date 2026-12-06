@@ -1,0 +1,27 @@
+# Pythia – papírový bot. Běží zdarma na GitHub Actions každých 15 minut (GitHub může běh o pár minut zpozdit).
+# Secrets (Settings → Secrets and variables → Actions): PYTHIA_DATA_TOKEN (povinný), TELEGRAM_TOKEN, TELEGRAM_CHAT_ID (nepovinné).
+name: Pythia paper bot
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: paper-bot
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Paper bot
+        run: node tools/paper-bot.mjs
+        env:
+          PYTHIA_DATA_TOKEN: ${{ secrets.PYTHIA_DATA_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

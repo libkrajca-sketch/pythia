@@ -21,6 +21,7 @@ js/app.js               propojení UI
 sw.js, manifest.webmanifest, icons/   instalace na plochu
 n8n/pythia-alerts.json  workflow: každých 15 min → analýza → Telegram
 n8n/pythia-bot.json     workflow: papírový bot každých 15 min → pythia-data/paper.json + Telegram
+tools/paper-bot.mjs     papírový bot pro GitHub Actions (.github/workflows/paper-bot.yml)
 tools/build-n8n.mjs     přegeneruje oba n8n workflowy z js/analysis.js, js/plan.js, js/bot.js
 ```
 
@@ -47,19 +48,24 @@ silné signály s důležitostí ≥ 4, tvořící se pattern, průraz úrovně 
 
 Po změně `js/analysis.js` nebo prahů spusť `node tools/build-n8n.mjs` a workflow znovu importuj.
 
-## Papírový bot (n8n)
+## Papírový bot (GitHub Actions, zdarma)
 
 Obchoduje bez peněz podle pravidel v1 (`BOT` v `js/config.js`), stav ukládá do `pythia-data/paper.json`, zprávy posílá na Telegram.
+Běží na GitHubu každých 15 min (`.github/workflows/paper-bot.yml` → `tools/paper-bot.mjs`), PC nemusí být zapnuté.
 Appka ho ukazuje v kartě **Paper bot** (čte stejným klíčem jako synchronizace deníku).
 
-1. V n8n: **Credentials → New → Header Auth**, název `GitHub pythia-data`, Name `Authorization`, Value `Bearer github_pat_…`
-   (stejný fine-grained token jako v appce: jen repo `pythia-data`, Contents: Read and write).
-2. **Import from File → `n8n/pythia-bot.json`**. V nodech *Načíst stav* a *Uložit stav* vyber credential `GitHub pythia-data`,
-   v nodu *Telegram* Telegram credential a svoje chat ID.
-3. Jednou spusť ručně (**Execute workflow**) – vytvoří `paper.json`. Pak workflow **aktivuj**.
+Nastavení (jednou): repo `pythia` na GitHubu → **Settings → Secrets and variables → Actions → New repository secret**:
+- `PYTHIA_DATA_TOKEN` = fine-grained token jen pro `pythia-data`, Contents: Read and write (povinné)
+- `TELEGRAM_TOKEN` = token bota od @BotFather, `TELEGRAM_CHAT_ID` = tvoje chat ID (nepovinné)
 
-Vypnutí: `BOT.enabled = false` → přegenerovat → importovat (čekající příkaz se zruší, nové vstupy stop), nebo workflow deaktivovat.
-Nový start od nuly: smazat `paper.json` v repozitáři `pythia-data`.
+Pak **Actions → Pythia paper bot → Run workflow** (první běh vytvoří `paper.json`). Dál jede sám.
+
+- Z amerických serverů GitHubu je `api.binance.com` blokované → bot bere svíčky z `data-api.binance.vision` (stejná data).
+  Funding (Binance Futures) bývá blokovaný úplně → bot pak jede bez derivátových signálů (v kartě/logu „funding ne“).
+- GitHub může běh o pár minut zpozdit; u veřejného repozitáře plánované běhy vypne po 60 dnech bez commitu (pošle e-mail, stačí znovu povolit).
+- Vypnutí: `BOT.enabled = false` + `nahrat.bat`, nebo Actions → Pythia paper bot → **⋯ → Disable workflow**.
+- Nový start od nuly: smazat `paper.json` v repozitáři `pythia-data`.
+- Alternativa: `n8n/pythia-bot.json` (stejná logika pro n8n, generuje `tools/build-n8n.mjs`).
 
 ## Co dál
 
