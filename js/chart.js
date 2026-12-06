@@ -225,6 +225,19 @@ export function createChartView(el) {
       chart.timeScale().setVisibleRange({ from: c[c.length - 1].time - d * Math.round(PAR[tf].view * narrow), to: c[c.length - 1].time + d * 5 });
     },
     update(bar) { cs.update(ohlc(bar)); },
+    // přiblížení / oddálení kolem pravého okraje (f < 1 = přiblížit), home = výchozí výřez
+    zoom(f) {
+      const r = chart.timeScale().getVisibleLogicalRange(); if (!r) return;
+      const len = Math.max(CHART.minBars, Math.min(candles.length + 20, (r.to - r.from) * f));
+      chart.timeScale().setVisibleLogicalRange({ from: r.to - len, to: r.to });
+    },
+    home() {
+      if (!candles.length) return;
+      const d = DUR[tf], narrow = el.clientWidth < 600 && !el.closest('.full') ? CHART.mobileViewFactor : 1;
+      chart.timeScale().setVisibleRange({ from: candles[candles.length - 1].time - d * Math.round(PAR[tf].view * narrow), to: candles[candles.length - 1].time + d * 5 });
+    },
+    all() { chart.timeScale().fitContent(); },
+    touchPan(on) { chart.applyOptions({ handleScroll: { vertTouchDrag: !!on } }); },
     refresh(layer) { if (!A) return; if (layer === 'lvl') { levels(); backdrop(); } else if (layer === 'vp') backdrop(); else if (layer === 'pat') { patterns(); markers(); } else markers(); },
     showPlan(x) {
       planLines.forEach(l => cs.removePriceLine(l));

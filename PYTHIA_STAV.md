@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 15:15)
+# Pythia – stav projektu (6. 12. 2026, 15:25)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -133,6 +133,14 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Telegram: návod poslán (BotFather → token, getUpdates → chat id, GitHub secrets TELEGRAM_TOKEN / TELEGRAM_CHAT_ID).
 - Ověřeno: backtest beze změny (117 obch., +47 R), test filtru na syntetickém fundingu (Shorty zablokovány), DRY_RUN bota (limit u EMA20),
   appka headless: plán „Preferovaný / Proti hierarchii“, karta hierarchie, bez chyb v konzoli. n8n přegenerováno.
+
+### Graf – ovládání (6. 12. 15:25, SW pythia-v25; Libor 15:11)
+- Tlačítka vlevo nahoře v grafu: + / − (přiblížit / oddálit kolem pravého okraje, CHART.zoomStep 0,7, min. CHART.minBars svíček),
+  ⟲ výchozí výřez, ⇔ celá historie, ⤢ celá obrazovka (fixed přes celý displej, × zavře; v ní jde graf posouvat i svisle). Pinch prsty dál funguje.
+- Zóny úrovní sytější (LEVELS.zoneAlpha 0,12 / 0,19 / 0,28 místo 0,06 / 0,10 / 0,15).
+- Pravítko: ťuknutí do grafu ukáže v detailu 📏 cenu v místě ťuknutí, % od aktuální ceny a % od předchozího ťuknutí (dvě ťuknutí = změřit rozdíl).
+- NEOVĚŘENO vizuálně (knihovna grafu v prostředí Claude nejde načíst) → Libor zkontroluje na iPhonu: tlačítka, fullscreen, zóny, pravítko.
+  Případné úpravy: velikost/umístění tlačítek, v celé obrazovce i detail ťuknutí, landscape.
 
 ### Přehlednost appky (6. 12. 15:15, SW pythia-v24) – Libor: „ať to není jeden veliký guláš“
 - ZÁLOŽKY dole (UI.tabs): 📈 Graf (graf, vrstvy, Co teď graf říká, Zaznamenané události) · 🧭 Signály (Pythia skóre, Hierarchie, Edge) ·

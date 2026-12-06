@@ -28,6 +28,27 @@ const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
 let evLimit = UI.eventsShown, draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
 
+/* ---------- pravítko: cena v místě ťuknutí vs. aktuální cena a předchozí ťuknutí ---------- */
+let lastTap = null;
+function rulerLine(px) {
+  if (!(px > 0) || !candles.length) return '';
+  const p = candles[candles.length - 1].close, d1 = (px / p - 1) * 100, prev = lastTap; lastTap = px;
+  return '<p class="note ruler">📏 ' + usd(px) + ' · od ceny <b class="' + (d1 >= 0 ? 'up' : 'dn') + '">' + pct(d1) + '</b>' +
+    (prev ? ' · od předchozího ťuknutí (' + usd(prev) + ') <b class="' + (px >= prev ? 'up' : 'dn') + '">' + pct((px / prev - 1) * 100) + '</b>' : '') + '</p>';
+}
+/* ---------- ovládání grafu: zoom, výřez, celá obrazovka ---------- */
+document.querySelector('.ctools').onclick = e => {
+  const b = e.target.closest('[data-z]'); if (!b || !view) return;
+  const z = b.dataset.z, fig = document.querySelector('.fig');
+  if (z === 'in') view.zoom(CHART.zoomStep); else if (z === 'out') view.zoom(1 / CHART.zoomStep);
+  else if (z === 'home') view.home(); else if (z === 'all') view.all();
+  else if (z === 'full') {
+    const on = !fig.classList.contains('full'); fig.classList.toggle('full', on); document.body.classList.toggle('nofull-scroll', on);
+    b.textContent = on ? '×' : '⤢'; b.setAttribute('aria-label', on ? 'Zavřít celou obrazovku' : 'Celá obrazovka');
+    view.touchPan(on); setTimeout(() => view.home(), 60);
+  }
+};
+
 /* ---------- záložky a sbalitelné karty ---------- */
 function goTab(t) {
   if (!UI.tabs.includes(t)) t = UI.tabs[0];
@@ -141,6 +162,7 @@ function edgeLine(g) {
 }
 function showDetail({ t, price: px }) {
   if (!A) return;
+  const ruler = rulerLine(px);
   const d = DUR[tf] * CHART.clickBars;
   const evs = A.ev.filter(e => show[e.layer] && e.kind !== 'pivot' && Math.abs(e.t - t) <= d).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t) || b.imp - a.imp).slice(0, 3);
   const c = candles.find(x => x.time === t), p = price();
@@ -165,7 +187,7 @@ function showDetail({ t, price: px }) {
     const bS = '<button class="btn' + (up ? ' primary' : '') + '" type="button" data-at="' + at + '" data-side="S">Short od ' + usd(at) + '</button>';
     trade = '<div class="sep"><p class="note">Obchod od ' + usd(at) + ' (' + esc(info) + ')</p><div class="row2">' + (up ? bS + bL : bL + bS) + '</div></div>';
   }
-  $('mdet').innerHTML = '<div class="mh"><span class="note">Detail · ' + LBL[tf] + '</span><button class="x" type="button" data-mclose aria-label="Zavřít">×</button></div>' + h + trade +
+  $('mdet').innerHTML = ruler + '<div class="mh"><span class="note">Detail · ' + LBL[tf] + '</span><button class="x" type="button" data-mclose aria-label="Zavřít">×</button></div>' + h + trade +
     (ap ? '<div class="row2"><button class="btn" type="button" data-alarm="' + ap + '">⏰ Alarm na ' + usd(ap) + '</button></div>' : '');
   $('mdet').hidden = false;
 }

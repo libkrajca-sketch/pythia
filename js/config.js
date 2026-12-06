@@ -28,7 +28,8 @@ export const MARKERS = { recentBars: 90, recentMinImp: 4, oldMinImp: 6, hidePivo
 
 // Graf: na úzké obrazovce (< 600 px) ukázat jen tento podíl svíček z PAR.view
 // alarmColor = barva čar cenových alarmů, clickBars = do kolika svíček od kliknutí hledat značku
-export const CHART = { mobileViewFactor: 0.4, alarmColor: '#5b9bff', clickBars: 1 };
+// zoomStep = násobek přiblížení tlačítkem, minBars = nejmenší počet svíček na obrazovce
+export const CHART = { mobileViewFactor: 0.4, alarmColor: '#5b9bff', clickBars: 1, zoomStep: 0.7, minBars: 20 };
 
 // Patterny v grafu (vlastní vykreslování):
 // rgb = barva (bílá), width = tloušťka hran, fillAlpha = průhlednost výplně, recentBars = kreslit jen patterny končící v posledních N svíčkách,
@@ -38,7 +39,7 @@ export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recen
 
 // Úrovně: barva čar; počet dotyků pro střední (2 px) a silnou (3 px) čáru
 // zoneRgb / zoneAlpha = pásmo kolem úrovně (šířka = PAR[tf].cl), silnější úroveň = sytější pásmo
-export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.06, 0.1, 0.15] };
+export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.12, 0.19, 0.28] };
 
 // Volume profile (objem podle ceny) za viditelnou část grafu: bins = počet pásem, widthPct = max. šířka (podíl šířky grafu),
 // alpha = průhlednost, poc = barva pásma s největším objemem (Point of Control)

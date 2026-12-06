@@ -167,3 +167,11 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .card.coll.closed>h2{margin-bottom:0}
 .card.coll.closed>:not(h2){display:none!important}
 .grid>[hidden],.band[hidden],.fig[hidden]{display:none!important}
+/* --- ovládání grafu + celá obrazovka --- */
+.ctools{position:absolute;left:8px;top:8px;z-index:5;display:flex;gap:4px}
+.ctools button{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:rgba(18,24,38,.88);color:var(--ink);font:700 17px/1 Manrope,system-ui,sans-serif;cursor:pointer;padding:0}
+.ctools button:active{background:var(--btc);color:#1a0f00}
+.fig.full{position:fixed;inset:0;margin:0;height:100dvh;border-radius:0;border:0;z-index:70;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.fig.full #chart{inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.fig.full .ctools{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}
+body.nofull-scroll{overflow:hidden}
