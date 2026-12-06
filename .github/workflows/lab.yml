@@ -1,0 +1,17 @@
+# Dočasné: laboratoř likvidity (jen větev lab)
+name: Pythia lab
+on:
+  push:
+    branches: [lab]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tools/liq-lab.mjs

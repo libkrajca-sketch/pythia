@@ -504,6 +504,11 @@ export function mtfAt(X, i, M) {
   return out;
 }
 
+// Skluz (likvidita): tržní vstup a výstup stopem (stop-market) se plní o slipPct % hůř. Když svíčka otevře už za stopem (gap /
+// kaskáda likvidací), plní se na open, ne na úrovni stopu. Limitní vstup a cíle (limitní příkazy) jsou bez skluzu.
+export const slipPx = (px, buy, pct) => px * (1 + (buy ? 1 : -1) * (pct || 0) / 100);
+export const stopPx = (b, sl, L, pct) => slipPx(L ? Math.min(sl, b.open) : Math.max(sl, b.open), !L, pct);
+
 // Trailing stop po cíli 1: 4H EMA[0] ∓ trailAtr × ATR na uzavřené svíčce i (null = vypnuto / málo dat)
 export function mtfTrail(X, i, L, M) {
   const k = M.exit && M.exit.trailAtr, e = X.h4.ef[i], a = X.h4.atr[i];
@@ -517,7 +522,7 @@ export function mtfTrail(X, i, L, M) {
 export function mtfBacktest(c4, M, opts = {}) {
   const D = mtfDur(M), X = mtfPrepare(c4, aggregate(c4, D.mid), aggregate(c4, D.hi), M, opts.fund), T = M.bt, trades = [];
   let eq = 1, peak = 1, mdd = 0, pos = null, cool = -1;
-  const fee = T.feePct / 100, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
+  const fee = T.feePct / 100, slip = opts.slipPct ?? T.slipPct ?? 0, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
   const end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
   const closeAt = (price, k, why) => {
     const p = pos, part = (p.parts || 0), rest = 1 - part;
@@ -530,7 +535,7 @@ export function mtfBacktest(c4, M, opts = {}) {
     const b = c4[i];
     if (pos) {
       const p = pos;
-      if (p.L ? b.low <= p.sl : b.high >= p.sl) { closeAt(p.sl, i, !p.parts ? 'SL' : p.sl === p.entry ? 'BE' : 'trailing'); continue; }
+      if (p.L ? b.low <= p.sl : b.high >= p.sl) { closeAt(stopPx(b, p.sl, p.L, slip), i, !p.parts ? 'SL' : p.sl === p.entry ? 'BE' : 'trailing'); continue; }
       else {
         if (!p.parts && (p.L ? b.high >= p.tp1 : b.low <= p.tp1)) {
           const q = p.qty * T.partial; p.pp = (p.L ? p.tp1 - p.entry : p.entry - p.tp1) * q - fee * (p.entry + p.tp1) * q; p.parts = T.partial; p.sl = p.entry;
@@ -539,7 +544,7 @@ export function mtfBacktest(c4, M, opts = {}) {
         if (tl != null && (p.L ? tl > p.sl : tl < p.sl)) p.sl = tl;               // po uzavření svíčky – platí od další
         const mb = T.maxBars[p.strat === 'range' ? 'range' : 'trend'];
         if (p.parts && p.tp2 != null && (p.L ? b.high >= p.tp2 : b.low <= p.tp2)) closeAt(p.tp2, i, 'TP2');
-        else if (mb && i - p.k >= mb) closeAt(b.close, i, 'čas');
+        else if (mb && i - p.k >= mb) closeAt(slipPx(b.close, !p.L, slip), i, 'čas');
       }
     }
     if (pos || i < cool) continue;
@@ -547,7 +552,7 @@ export function mtfBacktest(c4, M, opts = {}) {
     if (!s) continue;
     const nx = c4[i + 1];
     if (s.how === 'limit' && !(s.L ? nx.low <= s.entry : nx.high >= s.entry)) continue;   // limit se nenaplnil
-    const entry = s.how === 'limit' ? (s.L ? Math.min(nx.open, s.entry) : Math.max(nx.open, s.entry)) : nx.open, dd = Math.abs(entry - s.sl);
+    const entry = s.how === 'limit' ? (s.L ? Math.min(nx.open, s.entry) : Math.max(nx.open, s.entry)) : slipPx(nx.open, s.L, slip), dd = Math.abs(entry - s.sl);
     if (s.L ? entry <= s.sl : entry >= s.sl) continue;
     const riskAmt = eq * T.riskPct / 100 * s.risk, qty = Math.min(riskAmt / dd, eq * T.maxLev / entry);
     const shift = s.how === 'limit' || s.kind.startsWith('Návrat od') ? 0 : entry - s.entry;
@@ -555,7 +560,7 @@ export function mtfBacktest(c4, M, opts = {}) {
     if (s.L ? pos.tp1 <= entry : pos.tp1 >= entry) { pos = null; continue; }
     i++; // vstup na open i+1 → tuto svíčku vyhodnotit hned
     const b2 = c4[i], p = pos;
-    if (p.L ? b2.low <= p.sl : b2.high >= p.sl) closeAt(p.sl, i, 'SL');
+    if (p.L ? b2.low <= p.sl : b2.high >= p.sl) closeAt(stopPx(b2, p.sl, p.L, slip), i, 'SL');
   }
   if (pos) closeAt(c4[last].close, last, 'konec');
   return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };
@@ -599,7 +604,7 @@ export function donTrail(X, i, L, P) {
 }
 // Backtest Donchian na 4H historii (1D se složí ze 4H). Vstup na open další svíčky, SL má přednost, riziko P.bt.riskPct z kapitálu.
 export function donBacktest(c4, P, opts = {}) {
-  const X = donPrepare(c4, aggregate(c4, 86400), P), T = P.bt, fee = T.feePct / 100, trades = [];
+  const X = donPrepare(c4, aggregate(c4, 86400), P), T = P.bt, fee = T.feePct / 100, slip = opts.slipPct ?? T.slipPct ?? 0, trades = [];
   let eq = 1, peak = 1, mdd = 0, pos = null;
   const start = Math.max(P.n + 2, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0), end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
   const closeAt = (price, k, why) => { const p = pos, pnl = (p.L ? price - p.entry : p.entry - price) * p.qty - fee * (p.entry + price) * p.qty;
@@ -607,15 +612,15 @@ export function donBacktest(c4, P, opts = {}) {
   for (let i = start; i < last; i++) {
     const b = c4[i];
     if (pos) {
-      if (pos.L ? b.low <= pos.sl : b.high >= pos.sl) { closeAt(pos.sl, i, pos.sl === pos.sl0 ? 'SL' : 'trailing'); continue; }
+      if (pos.L ? b.low <= pos.sl : b.high >= pos.sl) { closeAt(stopPx(b, pos.sl, pos.L, slip), i, pos.sl === pos.sl0 ? 'SL' : 'trailing'); continue; }
       const tl = donTrail(X, i, pos.L, P); if (tl != null && (pos.L ? tl > pos.sl : tl < pos.sl)) pos.sl = tl;
       continue;
     }
     const s = donAt(X, i, P).signal; if (!s) continue;
-    const e = c4[i + 1].open, dd = Math.abs(e - s.sl); if (s.L ? e <= s.sl : e >= s.sl) continue;
+    const e = slipPx(c4[i + 1].open, s.L, slip), dd = Math.abs(e - s.sl); if (s.L ? e <= s.sl : e >= s.sl) continue;
     const riskAmt = eq * T.riskPct / 100, qty = Math.min(riskAmt / dd, eq * T.maxLev / e);
     pos = { k: i + 1, in: c4[i + 1].time, L: s.L, strat: 'donchian', kind: s.kind, entry: e, sl: s.sl, sl0: s.sl, qty, riskAmt: qty * dd }; i++;
-    const b2 = c4[i]; if (pos.L ? b2.low <= pos.sl : b2.high >= pos.sl) closeAt(pos.sl, i, 'SL');
+    const b2 = c4[i]; if (pos.L ? b2.low <= pos.sl : b2.high >= pos.sl) closeAt(stopPx(b2, pos.sl, pos.L, slip), i, 'SL');
   }
   if (pos) closeAt(c4[last].close, last, 'konec');
   return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };
