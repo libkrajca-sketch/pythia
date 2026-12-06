@@ -1,6 +1,6 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents } from './analysis.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS } from './config.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
@@ -26,7 +26,7 @@ const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [];
+let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
 
 /* ---------- render ---------- */
 function header() {
@@ -289,6 +289,21 @@ function renderEtf(msg) {
     '<li class="note">Velké dny (≥ ' + Math.round(ETF.bigDay / 1e6) + ' mil. $) a ' + ETF.weekDays + 'denní součty ≥ ' + (ETF.week / 1e9).toFixed(0) + ' mld. $ jsou v grafu jako značky (vrstva Fundament) a jdou do karty Edge.</li>';
 }
 
+/* ---------- Zprávy → Claude skóre (pythia-data/zpravy.json, ukládá paper bot) ---------- */
+async function loadNews() {
+  const msg = t => { $('news').innerHTML = '<li class="note">' + esc(t) + '</li>'; };
+  if (!sync.connected()) return msg('Hodnocení zpráv ukládá paper bot do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.');
+  try { NEWSD = await sync.getFile(NEWS.path); } catch (e) { return msg('Načtení zpráv selhalo: ' + e.message); }
+  if (!NEWSD || !NEWSD.days || !NEWSD.days.length) return msg('Zatím žádné hodnocení. Bot ho udělá jednou denně po ' + (NEWS.hourUTC + 1) + ':00 našeho času – potřebuje secret ANTHROPIC_API_KEY v repu pythia.');
+  newsEv = newsEvents(NEWSD.days, NEWS);
+  const d = NEWSD.days, last = d[d.length - 1], sc = v => '<span class="' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') + '">' + (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + '</span>';
+  const avg7 = d.slice(-7).reduce((a, x) => a + x.score, 0) / Math.min(7, d.length);
+  $('news').innerHTML = '<li><span>Dnes (' + dstr(Date.parse(last.d + 'T00:00:00Z') / 1000) + ', ' + last.n + ' titulků)</span><b>' + sc(last.score) + '</b></li>' +
+    '<li><span>Průměr ' + Math.min(7, d.length) + ' dní</span><b>' + sc(avg7) + '</b></li>' +
+    '<li class="note" style="display:block">' + esc(last.summary || '') + '</li>' +
+    (last.items || []).map(x => '<li><span><a href="' + esc(x.link || '#') + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span class="why">' + esc((x.src || '') + (x.why ? ' · ' + x.why : '')) + '</span></span><b>' + sc(x.s) + '</b></li>').join('');
+}
+
 async function runMtfBt() {
   if (!live) { $('mtf-bt-st').textContent = 'Backtest běží jen na živém webu (potřebuje historii z Binance).'; return; }
   $('mtf-run').disabled = true; $('mtf-bt-st').textContent = 'Stahuji 4H historii od 2017 (~20 dotazů) a počítám…';
@@ -358,7 +373,7 @@ async function runEdge() {
   try {
     let c = candles;
     if (live) { try { c = await fetchKlinesAll(t, EDGE.bars[t]); } catch (e) { c = candles; } }
-    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: [...sentEv, ...derEv, ...etfEv] });
+    const A2 = analyze(c, { par: PAR[t], dur: DUR[t], ext: [...sentEv, ...derEv, ...etfEv, ...newsEv] });
     edgeCache[t] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (t === tf) renderEdge();
   } catch (e) { $('edge-st').textContent = 'Výpočet selhal: ' + e.message; }
@@ -446,7 +461,7 @@ function countdown() {
   $('cd').textContent = (dd ? dd + ' d ' : '') + Math.floor(t / 3600) + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 }
 function renderAll() {
-  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv, ...derEv, ...etfEv] });
+  A = analyze(candles, { par: PAR[tf], dur: DUR[tf], ext: [...FUND, ...sentEv, ...derEv, ...etfEv, ...newsEv] });
   enrichLevels();
   computeScore();
   header(); say(); events(); plan();
@@ -505,13 +520,13 @@ async function boot() {
   // ostatní timeframy pro Pythia skóre (na pozadí)
   Promise.all(['4h', '1w'].map(k => getTF(k).catch(() => null))).then(() => { computeScore(); plan(); });
   // deriváty (funding, OI, long/short) – pak přepočítat graf, a teprve potom edge 1D na pozadí (pro Kellyho)
-  if (live) Promise.all([fetchDeriv(DERIV.fundDays).then(d => { DV = d; derEv = derivEvents(d, DERIV); renderDeriv(); }).catch(() => renderDeriv()), loadEtf()])
+  if (live) Promise.all([fetchDeriv(DERIV.fundDays).then(d => { DV = d; derEv = derivEvents(d, DERIV); renderDeriv(); }).catch(() => renderDeriv()), loadEtf(), loadNews()])
     .then(() => { renderAll(); computeScore(); }).then(() => fetchKlinesAll('1d', EDGE.bars['1d'])).then(c => {
-    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: [...sentEv, ...derEv, ...etfEv] });
+    const A2 = analyze(c, { par: PAR['1d'], dur: DUR['1d'], ext: [...sentEv, ...derEv, ...etfEv, ...newsEv] });
     edgeCache['1d'] = { ...edgeStats(c, A2.ev, EDGE.hz), from: c[0].time, to: c[c.length - 1].time, bars: c.length };
     if (tf === '1d') renderEdge(); plan();
   }).catch(() => {});
-  if (!live) { renderDeriv(); loadEtf(); }
+  if (!live) { renderDeriv(); loadEtf(); loadNews(); }
   sync.start(() => checkTrades());
   loadBot(); setInterval(() => { if (document.visibilityState === 'visible') loadBot(); }, 5 * 60 * 1000);
   if (!live) setInterval(() => {

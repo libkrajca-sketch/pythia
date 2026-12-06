@@ -210,6 +210,15 @@ export function etfEvents(days, E) {
   return ev;
 }
 
+// Události ze zpráv (vrstva 'fund'). days = [{ d: 'YYYY-MM-DD', score, summary }] – Claude skóre titulků za předchozích 24 h,
+// hodnoceno ráno dne d → značka na svíčce dne d (známo před jejím zavřením).
+export function newsEvents(days, N) {
+  return (days || []).filter(x => x && typeof x.score === 'number' && Math.abs(x.score) >= N.minAbs).map(x => ({
+    t: Date.parse(x.d + 'T00:00:00Z') / 1000, layer: 'fund', group: x.score > 0 ? 'Zprávy pozitivní ↑' : 'Zprávy negativní ↓', dir: x.score > 0 ? 1 : -1,
+    imp: Math.abs(x.score) >= 1.5 ? 4 : 3, short: 'Zprávy ' + (x.score > 0 ? '+' : '') + x.score.toFixed(1).replace('.', ','),
+    title: 'Zprávy dne: ' + (x.score > 0 ? 'pozitivní' : 'negativní') + ' (Claude ' + (x.score > 0 ? '+' : '') + x.score.toFixed(1).replace('.', ',') + ')', txt: x.summary || '' }));
+}
+
 // Vyhodnocení edge: pro každou skupinu signálů výnos ve směru signálu po H svíčkách (od close signální svíčky),
 // úspěšnost (výnos > 0) a srovnání s náhodnou svíčkou (průměrný výnos všech svíček ve stejném směru).
 // hz = horizonty v počtu svíček, např. [1, 3, 7, 30]

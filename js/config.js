@@ -129,6 +129,12 @@ export const MTF = {
 export const ETF = { path: 'etf.json', src: 'https://www.tftc.io/bitcoin-etf-flows/data.json', checkH: 6, bigDay: 500e6, gap: 3, week: 2e9, weekDays: 5,
   credit: 'Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0' };
 
+// Zprávy → Claude skóre. Paper bot jednou denně (po hourUTC) stáhne titulky z RSS (feeds), Claude (model) je ohodnotí
+// od −2 (silně negativní pro cenu BTC) do +2 (silně pozitivní) a uloží do pythia-data/<path> (historie keepDays dní).
+// Potřebuje GitHub secret ANTHROPIC_API_KEY; bez něj se krok přeskočí. Značka v grafu (vrstva Fundament) při |skóre| ≥ minAbs.
+export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6, maxItems: 40, lookH: 24, keepDays: 180, minAbs: 1,
+  feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
+
 // Upozornění – výchozí nastavení
 export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
 

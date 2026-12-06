@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 14:55)
+# Pythia – stav projektu (6. 12. 2026, 15:05)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -145,7 +145,16 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Ověřeno: etfEvents na syntetických datech, DRY_RUN bota (krok ETF), karta headless s mock daty. n8n přegenerováno.
 - 14:38 OVĚŘENO ŽIVĚ: GitHub Actions stáhl data z TFTC, karta ETF v appce: poslední den 4. 12. −536 mil. $, 5 dní −1,80 mld. $,
   20 dní −6,71 mld. $, 2 dny odlivu, celkem od 1/2024 +49,45 mld. $, majetek 56,0 mld. $.
-- Zbytek fáze 2 (zprávy → Claude skóre) – potřebuje API klíč Anthropic (secret ANTHROPIC_API_KEY) → příště.
+- 15:05 ZPRÁVY → CLAUDE SKÓRE (naprogramováno, SW pythia-v23):
+  • Paper bot jednou denně po 6:00 UTC (NEWS.hourUTC) stáhne RSS CoinDesk, Cointelegraph, Bitcoin Magazine (titulky za 24 h, bez duplicit, max. 40),
+    Claude (NEWS.model = claude-haiku-5-5, API přímo z GitHub Actions) vrátí JSON: skóre dne −2…+2, shrnutí česky, 5 nejdůležitějších titulků se skóre a důvodem.
+  • Uloží do pythia-data/zpravy.json (historie 180 dní), st.newsDay / st.newsLast v paper.json; |skóre| ≥ 1,5 → zpráva na Telegram (až bude).
+  • analysis.js newsEvents(): dny s |skóre| ≥ 1 = značky „Zprávy pozitivní ↑ / negativní ↓“ (vrstva Fundament) → graf + karta Edge.
+  • Appka: karta „Zprávy · hodnocení Claude“ (dnes, průměr 7 dní, shrnutí, top titulky s odkazy).
+  • Workflow předává secret ANTHROPIC_API_KEY (tools/paper-bot.yml); bez klíče se krok přeskočí.
+  • Ověřeno: DRY_RUN s mock RSS + mock API (deduplikace, parsování JSON), karta headless s mock daty. Naživo čeká na klíč.
+  • Edge zpráv půjde vyhodnotit až po ~2–3 měsících sběru (historie zpětně není).
+- LIBOR: console.anthropic.com → kredit → API key → GitHub secret ANTHROPIC_API_KEY → Run workflow → karta Zprávy.
 - 14:42 EDGE ETF (karta Edge 1D, viz EDGE_VYSLEDKY.md): velký příliv 37× edge −0,35 %, velký odliv 24× +0,75 %, týdenní příliv 21× −1,61 %
   (spíš kontra), týdenní odliv 5× (málo dat). → ŽÁDNÝ EDGE, do skóre ani hierarchie NEPŘIDÁVAT; jen informace. Znovu za pár měsíců.
 
@@ -170,7 +179,7 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 **Po nasazení (další týdny):**
 - Nechat bota běžet bez změn parametrů min. 4–8 týdnů / 20 obchodů, pak porovnat s backtestem (úspěšnost ~46 %, Ø R ~0,4).
 - Funding filtr: sledovat v paper výsledcích (vzorek z backtestu jen 5 vyřazených shortů).
-- Fáze 2: ETF toky hotové (14:55); zprávy → Claude skóre čeká na API klíč.
+- Fáze 2: ETF toky hotové a ověřené; zprávy → Claude skóre naprogramované, čeká na API klíč. Po 2–3 měsících vyhodnotit edge zpráv.
 - Rozhodnout o Shortech a filtru úrovní podle paper dat + walk-forward.
 
 **6. 12. 2026 ~10:40 – VYLEPŠENÍ HIERARCHIE v2 (Libor: „ano, zanes to do plánu“; čeká na nahrat.bat, SW pythia-v20):**

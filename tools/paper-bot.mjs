@@ -4,7 +4,7 @@
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
-import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF } from '../js/config.js';
+import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS } from '../js/config.js';
 import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
@@ -108,9 +108,68 @@ async function updateEtf(st) {
   } catch (e) { log('ETF nedostupné:', e.message); }
 }
 
+// --- pomocné: číst / zapsat JSON soubor v pythia-data ---
+async function ghGet(path) {
+  const r = await fetch(`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}?ref=${SYNC.branch}`, { headers: ghH() });
+  if (r.status === 404) return { data: null, sha: null };
+  if (!r.ok) throw new Error('GitHub ' + r.status + ' při čtení ' + path);
+  const j = await r.json(); return { data: JSON.parse(Buffer.from(j.content, 'base64').toString('utf8')), sha: j.sha };
+}
+async function ghPut(path, data, sha, message) {
+  const body = { message, branch: SYNC.branch, content: Buffer.from(JSON.stringify(data), 'utf8').toString('base64') };
+  if (sha) body.sha = sha;
+  const r = await fetch(`https://api.github.com/repos/${SYNC.owner}/${SYNC.repo}/contents/${path}`, { method: 'PUT', headers: { ...ghH(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('GitHub ' + r.status + ' při ukládání ' + path);
+}
+
+// --- Zprávy → Claude skóre (jednou denně po NEWS.hourUTC, jen s ANTHROPIC_API_KEY) ---
+const unx = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+async function rss(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0 pythia-bot' } });
+  if (!r.ok) throw new Error(r.status + ' ' + url);
+  const x = await r.text(), src = new URL(url).hostname.replace(/^www\./, '');
+  return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(m => {
+    const g = tag => { const k = m[0].match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>')); return k ? unx(k[1]) : ''; };
+    return { title: g('title'), link: g('link'), t: Math.floor(Date.parse(g('pubDate')) / 1000) || 0, src };
+  }).filter(i => i.title);
+}
+let newsChanged = false;
+async function updateNews(st) {
+  const day = new Date(now * 1000).toISOString().slice(0, 10), hour = new Date(now * 1000).getUTCHours();
+  if (!env.ANTHROPIC_API_KEY || st.newsDay === day || hour < NEWS.hourUTC) return;
+  st.newsDay = day; newsChanged = true;   // jeden pokus denně (i při chybě)
+  try {
+    const all = (await Promise.allSettled(NEWS.feeds.map(rss))).flatMap(p => p.status === 'fulfilled' ? p.value : (log('RSS:', p.reason.message), []));
+    const seen = new Set(), items = all.filter(i => i.t >= now - NEWS.lookH * 3600 && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase()))
+      .sort((a, b) => b.t - a.t).slice(0, NEWS.maxItems);
+    if (!items.length) throw new Error('žádné titulky za posledních ' + NEWS.lookH + ' h');
+    const prompt = 'Jsi analytik kryptotrhu. Níže jsou titulky zpráv za posledních 24 hodin (index. [zdroj] titulek).\n' +
+      'Ohodnoť, jak pravděpodobně ovlivní cenu Bitcoinu v příštích dnech: −2 silně negativně, −1 negativně, 0 neutrálně, +1 pozitivně, +2 silně pozitivně.\n' +
+      'Ignoruj reklamy, názorové sloupky bez nové informace a zprávy o jiných altcoinech bez dopadu na BTC.\n' +
+      'Odpověz POUZE JSON objektem bez dalšího textu: {"score": číslo −2 až 2 (celkový dopad dne, desetinné číslo), "summary": "česky 1–2 věty, co je hlavní", ' +
+      '"items": [{"i": index, "s": −2 až 2, "why": "česky max. 12 slov"}] – jen 5 nejdůležitějších}.\n\n' +
+      items.map((x, k) => k + '. [' + x.src + '] ' + x.title).join('\n');
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(60000),
+      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: NEWS.model, max_tokens: 1200, messages: [{ role: 'user', content: prompt }] }) });
+    if (!r.ok) throw new Error('Anthropic ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    const txt = (await r.json()).content.map(c => c.text || '').join(''), js = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    const score = Math.max(-2, Math.min(2, +js.score || 0));
+    const rec = { d: day, score: Math.round(score * 10) / 10, summary: String(js.summary || '').slice(0, 400), n: items.length, model: NEWS.model,
+      items: (js.items || []).slice(0, 5).map(x => ({ ...(items[+x.i] || {}), s: Math.max(-2, Math.min(2, +x.s || 0)), why: String(x.why || '').slice(0, 120) })).filter(x => x.title) };
+    if (DRY) { log('ZPRÁVY DRY_RUN', JSON.stringify(rec).slice(0, 400)); return; }
+    const { data, sha } = await ghGet(NEWS.path), days = ((data && data.days) || []).filter(x => x.d !== day);
+    days.push(rec); days.sort((a, b) => a.d < b.d ? -1 : 1);
+    await ghPut(NEWS.path, { updated: new Date(now * 1000).toISOString(), days: days.slice(-NEWS.keepDays) }, sha, 'Pythia zprávy ' + day);
+    st.newsLast = { d: day, score: rec.score }; log('Zprávy uloženy:', day, 'skóre', rec.score, '·', items.length, 'titulků');
+    if (Math.abs(rec.score) >= 1.5) await telegram('<b>Pythia · zprávy</b>\nSkóre ' + (rec.score > 0 ? '+' : '') + rec.score + '\n' + rec.summary);
+  } catch (e) { log('Zprávy selhaly:', e.message); st.newsLast = { d: day, error: e.message.slice(0, 200) }; }
+}
+
 async function main() {
   const { st, sha } = await loadState();
   await updateEtf(st);
+  await updateNews(st);
 
   // trh: 15min (vyhodnocení obchodů), 4H / 1D / 1W (skóre a plán), Fear & Greed, funding (pokud jde)
   const [bars, c4h, c1d, c1w] = await Promise.all([get('15m'), get('4h'), get('1d'), get('1w')]);
@@ -148,7 +207,7 @@ async function main() {
     if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
     Object.assign(res.st.last, { funding: fundOk, fundSrc, host, mtf: { w: W.label, d: D.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
     log('cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : '4H čeká', '| →', res.st.last.why);
-    if (res.changed || etfChanged) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
+    if (res.changed || etfChanged || newsChanged) { if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length); else { await saveState(res.st, sha); log('paper.json uložen'); } }
     if (!DRY) for (const m of res.msgs) await telegram(m); else res.msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
     return;
   }
@@ -181,7 +240,7 @@ async function main() {
   log('cena', Math.round(price), '| skóre', PS.score, PS.label, '| plán', pick ? (pick.L ? 'Long' : 'Short') + ' R:R ' + pick.rr.toFixed(2) : '—',
     '| Kelly', kelly ? kelly.pct.toFixed(2) + ' % (' + kelly.src + ')' : '—', '| →', res.st.last.why, '| funding', fundOk ? 'ano' : 'ne');
 
-  if (res.changed || edgeNew || etfChanged) {
+  if (res.changed || edgeNew || etfChanged || newsChanged) {
     if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length);
     else { await saveState(res.st, sha); log('paper.json uložen'); }
   }
