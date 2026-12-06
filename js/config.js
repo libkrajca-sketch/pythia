@@ -45,7 +45,8 @@ export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouc
 export const VPROFILE = { bins: 48, widthPct: 0.22, alpha: 0.16, rgb: '141,151,170', poc: 'rgba(247,147,26,.45)' };
 
 // Vzhled: barva velké ceny v hlavičce – 'change' (zelená/červená podle denní změny), 'orange', 'white'
-export const UI = { priceColor: 'change' };
+// tabs = záložky dole (pořadí), closedByDefault = karty sbalené při prvním spuštění (začátek nadpisu), eventsShown = kolik událostí ukázat
+export const UI = { priceColor: 'change', tabs: ['graf', 'signaly', 'obchod', 'bot', 'trh', 'vice'], closedByDefault: ['Edge signálů', 'Co přichází', 'Deriváty'], eventsShown: 15 };
 
 // Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %,
 // partialPct = kolik % pozice zavře tlačítko „Zavřít část“
@@ -136,7 +137,8 @@ export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6
   feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
 
 // Upozornění – výchozí nastavení
-export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60 };
+// maxAgeDays = upozornit jen na události mladší než tolik dní (dřív se při dočtení ETF dat ohlásila celá historie)
+export const ALERTS = { level: true, strong: true, forming: true, fund: true, minImp: 4, checkEverySec: 60, maxAgeDays: 2 };
 
 export const COL = { tech: '#5b9bff', fund: '#e8c06a', sent: '#4fd1c5', der: '#c084fc' };
 

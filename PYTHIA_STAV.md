@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 15:00)
+# Pythia – stav projektu (6. 12. 2026, 15:15)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -133,6 +133,16 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 - Telegram: návod poslán (BotFather → token, getUpdates → chat id, GitHub secrets TELEGRAM_TOKEN / TELEGRAM_CHAT_ID).
 - Ověřeno: backtest beze změny (117 obch., +47 R), test filtru na syntetickém fundingu (Shorty zablokovány), DRY_RUN bota (limit u EMA20),
   appka headless: plán „Preferovaný / Proti hierarchii“, karta hierarchie, bez chyb v konzoli. n8n přegenerováno.
+
+### Přehlednost appky (6. 12. 15:15, SW pythia-v24) – Libor: „ať to není jeden veliký guláš“
+- ZÁLOŽKY dole (UI.tabs): 📈 Graf (graf, vrstvy, Co teď graf říká, Zaznamenané události) · 🧭 Signály (Pythia skóre, Hierarchie, Edge) ·
+  💼 Obchod (Plán obchodu, Obchody + synchronizace) · 🤖 Bot (Paper bot) · 🌐 Trh (Co přichází, Deriváty, ETF, Zprávy) · ⚙️ Více (Upozornění).
+  Sekce mají data-tab v index.html, goTab() v app.js; záložka se pamatuje. „Ukázat v grafu“ / ťuknutí na událost přepne na Graf, „Realizovat“ na Obchod.
+- SBALITELNÉ KARTY: ťuknutí na nadpis sbalí / rozbalí (šipka), stav se pamatuje; poprvé sbalené UI.closedByDefault (Edge, Co přichází, Deriváty).
+- Zaznamenané události: jen 15 nejnovějších + „Zobrazit starší“ (UI.eventsShown).
+- OPRAVA upozornění: po dočtení ETF dat appka ohlásila celou historii ETF jako nová upozornění → teď jen události mladší než ALERTS.maxAgeDays (2 dny),
+  historie upozornění se jednou pročistí od těchto hromadných ETF záznamů.
+- Ověřeno headless (390 px): všechny záložky, sbalení karty, bez chyb v konzoli.
 
 ### Fáze 2 – ETF toky (6. 12. 14:55, čeká na nahrat.bat + Run workflow, SW pythia-v22)
 - Zdroj: The Commoner Bitcoin ETF Tracker by TFTC – tftc.io/bitcoin-etf-flows/data.json (zdarma, CC BY 4.0, uvádět zdroj),

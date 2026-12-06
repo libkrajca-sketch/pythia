@@ -35,9 +35,9 @@
   </div>
 </header>
 
-<div class="fig"><div id="chart"></div></div>
+<div class="fig" data-tab="graf"><div id="chart"></div></div>
 <div class="band" style="padding-top:10px;padding-bottom:0"><div class="mdet" id="mdet" hidden></div></div>
-<div class="band layers" style="padding-top:12px;padding-bottom:4px">
+<div class="band layers" data-tab="graf" style="padding-top:12px;padding-bottom:4px">
   <button class="tog" data-l="tech" aria-pressed="true"><i style="background:var(--tech)"></i>Technika</button>
   <button class="tog" data-l="fund" aria-pressed="true"><i style="background:var(--fund)"></i>Fundament</button>
   <button class="tog" data-l="sent" aria-pressed="true"><i style="background:var(--sent)"></i>Sentiment</button>
@@ -50,14 +50,14 @@
 </div>
 
 <main class="band grid">
-  <section class="card">
+  <section class="card" data-tab="signaly">
     <h2>Pythia skóre</h2>
     <div class="psrow"><div class="psnum" id="ps-num">—</div><div><div class="pslabel" id="ps-label">Počítám…</div><div class="psbar"><i id="ps-bar"></i></div><div class="pstf" id="ps-tf"></div></div></div>
     <ul class="psparts" id="ps-parts"></ul>
     <p class="note" style="margin:10px 0 0">0–40 Short · 40–60 neutrál · 60–100 Long. Trend z MA50/MA200 na 4H/1D/1W, čerstvé signály vážené podle edge, Fear &amp; Greed jako kontra. Mechanické pravidlo, ne doporučení.</p>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="signaly">
     <h2>Hierarchie 1W → 1D → 4H</h2>
     <div class="pstf" id="mtf-tf" style="margin-bottom:6px"></div>
     <ul class="psparts mtf" id="mtf-steps"><li class="note">Počítám…</li></ul>
@@ -69,12 +69,12 @@
     <div class="scroll"><table class="ttab" id="mtf-bt-tab"></table></div>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="graf">
     <h2>Co teď graf říká</h2>
     <ul class="say" id="say"><li>Počítám…</li></ul>
   </section>
 
-  <section class="card" style="grid-row:span 2">
+  <section class="card" data-tab="obchod">
     <h2>Plán obchodu · <span id="tfp">1D</span></h2>
     <form class="form" id="pf">
       <label>Kapitál (USD)<input id="cap" type="number" inputmode="decimal" min="10" step="10" value="5000"></label>
@@ -97,29 +97,29 @@
     <p class="note" style="margin:12px 0 0">Mechanická pravidla z úrovní a ATR, ne investiční doporučení. Velikost pozice = riziko / vzdálenost ke stop-lossu. Kelly = zlomek Kellyho kritéria (KELLY.fraction), u malých vzorků zmenšený k 50 %, strop 3 % kapitálu.</p>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="trh">
     <h2>Co přichází</h2>
     <ul class="say" id="next"></ul>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="trh">
     <h2>Deriváty · Binance Futures</h2>
     <ul class="psparts dv" id="dv"><li class="note">Načítám…</li></ul>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="trh">
     <h2>ETF toky · US spot Bitcoin ETF</h2>
     <ul class="psparts dv" id="etf"><li class="note">Načítám…</li></ul>
     <p class="note" id="etf-src" style="margin:8px 0 0"></p>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="trh">
     <h2>Zprávy · hodnocení Claude</h2>
     <ul class="psparts dv" id="news"><li class="note">Načítám…</li></ul>
     <p class="note" style="margin:8px 0 0">Jednou denně ráno: titulky z CoinDesk, Cointelegraph a Bitcoin Magazine za 24 h, Claude je ohodnotí od −2 do +2 podle pravděpodobného dopadu na cenu BTC. Dny se skóre ≥ +1 nebo ≤ −1 jsou značky v grafu (vrstva Fundament) a jdou do karty Edge. Názor modelu, ne doporučení.</p>
   </section>
 
-  <section class="card">
+  <section class="card" data-tab="vice">
     <h2>Upozornění</h2>
     <div class="alrt">
       <label class="sw">Cena prorazí důležitou úroveň<input type="checkbox" id="al-level" data-al="level"></label>
@@ -142,7 +142,7 @@
   </section>
 </main>
 
-<section class="band" style="padding-top:0">
+<section class="band" data-tab="signaly" style="padding-top:0">
   <div class="card">
     <h2>Edge signálů · <span id="edge-tf">1D</span></h2>
     <p class="note" id="edge-st" style="margin:0 0 10px"></p>
@@ -151,7 +151,7 @@
   </div>
 </section>
 
-<section class="band" style="padding-top:0">
+<section class="band" data-tab="obchod" style="padding-top:0">
   <div class="card">
     <h2>Obchody</h2>
     <div class="tstats" id="tstats"></div>
@@ -171,7 +171,7 @@
   </div>
 </section>
 
-<section class="band" style="padding-top:0">
+<section class="band" data-tab="bot" style="padding-top:0">
   <div class="card">
     <h2 id="bot-h">Paper bot</h2>
     <p class="note" id="bot-st" style="margin:0 0 10px">…</p>
@@ -187,10 +187,22 @@
   </div>
 </section>
 
-<section class="band" style="padding-top:0">
-  <h2 style="font-size:19px;margin:6px 0 12px">Zaznamenané události</h2>
+<section class="band" data-tab="graf" style="padding-top:0">
+  <div class="card">
+  <h2>Zaznamenané události</h2>
   <ul class="evs" id="evs"></ul>
+  <div class="row2" style="margin-top:10px"><button class="btn" type="button" id="evs-more" hidden>Zobrazit starší</button></div>
+  </div>
 </section>
+
+<nav class="tabbar" id="tabbar" aria-label="Sekce">
+  <button type="button" data-go="graf"><i>📈</i>Graf</button>
+  <button type="button" data-go="signaly"><i>🧭</i>Signály</button>
+  <button type="button" data-go="obchod"><i>💼</i>Obchod</button>
+  <button type="button" data-go="bot"><i>🤖</i>Bot</button>
+  <button type="button" data-go="trh"><i>🌐</i>Trh</button>
+  <button type="button" data-go="vice"><i>⚙️</i>Více</button>
+</nav>
 
 <div id="toasts" aria-live="polite"></div>
 

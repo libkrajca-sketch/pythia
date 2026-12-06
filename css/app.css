@@ -153,3 +153,17 @@ button,input,select{font:inherit;color:inherit}
 .mtf li>span{flex:1;min-width:0}.mtf li span b{margin-right:4px}.mtf li>b{white-space:nowrap;flex-shrink:0;text-align:right}.mtf .why{display:block;font-size:12px;color:var(--mute);margin-top:2px}
 .mtfsig{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.mtfsig.on{border-color:var(--btc)}
 #news li>span{flex:1;min-width:0}#news a{color:inherit;text-decoration:none}#news .why{display:block;font-size:12px;color:var(--mute);margin-top:2px}#news li>b{flex-shrink:0;padding-left:8px}
+/* --- záložky dole + sbalitelné karty --- */
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(11,15,23,.96);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tabbar button{border:0;background:none;color:var(--mute);font-size:11px;font-weight:600;display:grid;justify-items:center;gap:1px;padding:6px 0;min-height:48px;border-radius:10px;cursor:pointer}
+.tabbar button i{font-style:normal;font-size:19px;line-height:1.2;filter:grayscale(1) opacity(.7)}
+.tabbar button[aria-current=page]{color:var(--btc)}.tabbar button[aria-current=page] i{filter:none}
+.tabbar button:focus-visible{outline:2px solid var(--btc);outline-offset:-2px}
+#toasts{bottom:calc(84px + env(safe-area-inset-bottom))}
+.card.coll>h2{cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none;-webkit-user-select:none}
+.card.coll>h2::after{content:"";margin-left:auto;flex:none;width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);transition:transform .2s;margin-top:-4px}
+.card.coll.closed>h2::after{transform:rotate(-45deg);margin-top:0}
+.card.coll.closed>h2{margin-bottom:0}
+.card.coll.closed>:not(h2){display:none!important}
+.grid>[hidden],.band[hidden],.fig[hidden]{display:none!important}

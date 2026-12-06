@@ -26,7 +26,29 @@ const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
 const sync = createSync(journal, syncStatus);
-let draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
+let evLimit = UI.eventsShown, draft = null, wLevels = [], PS = null, derEv = [], DV = null, MT = null, mtfSig = null, ETFD = null, etfEv = [], NEWSD = null, newsEv = [];
+
+/* ---------- záložky a sbalitelné karty ---------- */
+function goTab(t) {
+  if (!UI.tabs.includes(t)) t = UI.tabs[0];
+  document.querySelectorAll('[data-tab]').forEach(el => { el.hidden = !el.dataset.tab.split(' ').includes(t); });
+  document.querySelectorAll('#tabbar [data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === t ? 'page' : 'false'));
+  document.body.dataset.view = t; store.set('pythia.tab', t);
+}
+document.querySelectorAll('#tabbar [data-go]').forEach(b => b.onclick = () => { goTab(b.dataset.go); window.scrollTo({ top: 0 }); });
+// Karta se sbalí / rozbalí ťuknutím na nadpis; stav se pamatuje (klíč = text nadpisu bez čísel)
+const collKey = h => h.textContent.replace(/[\d.,:]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+let closedSet = {}; try { closedSet = JSON.parse(store.get('pythia.closed') || 'null') || Object.fromEntries(UI.closedByDefault.map(k => [k, 1])); } catch (e) {}
+document.querySelectorAll('.card > h2').forEach(h => {
+  const card = h.parentElement, k = collKey(h);
+  h.setAttribute('role', 'button'); h.tabIndex = 0; card.classList.add('coll');
+  const set = c => { card.classList.toggle('closed', c); h.setAttribute('aria-expanded', !c); };
+  set(!!closedSet[k] || UI.closedByDefault.some(x => k.startsWith(x)) && closedSet[k] === undefined);
+  const tog = () => { const c = !card.classList.contains('closed'); set(c); closedSet[k] = c ? 1 : 0; store.set('pythia.closed', JSON.stringify(closedSet)); };
+  h.onclick = e => { if (e.target.closest('button,a,input,select')) return; tog(); };
+  h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+});
+goTab(store.get('pythia.tab') || UI.tabs[0]);
 
 /* ---------- render ---------- */
 function header() {
@@ -57,7 +79,8 @@ function say() {
   $('say').innerHTML = out.map(s => '<li>' + esc(s) + '</li>').join('');
 }
 function events() {
-  const list = A.ev.filter(e => show[e.layer] && e.imp >= 3).slice().reverse();
+  const all = A.ev.filter(e => show[e.layer] && e.imp >= 3).slice().reverse(), list = all.slice(0, evLimit);
+  $('evs-more').hidden = all.length <= evLimit; $('evs-more').textContent = 'Zobrazit starší (' + (all.length - evLimit) + ')';
   $('evs').innerHTML = list.length ? list.map(e => '<li><button class="ev" data-t="' + e.t + '"><time>' + (e.ot ? dstr(e.ot) : tstr(e.t)) + '</time><strong><span class="tag" style="background:' + COL[e.layer] + '"></span>' + esc(e.title) + '</strong><p>' + esc(e.txt || '') + (e.url ? ' <a href="' + esc(e.url) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p></button></li>').join('') : '<li class="note">Žádné události ve vybraných vrstvách.</li>';
 }
 // Odkud vzít pravděpodobnost výhry pro Kellyho: deník (≥ KELLY.minTrades uzavřených) → edge čerstvého signálu na 1D → nic
@@ -167,7 +190,7 @@ function openForm(x) {
   $('tf-title').textContent = 'Realizovat ' + (x.L ? 'Long' : 'Short') + ' · ' + LBL[tf];
   $('tf-entry').value = x.entry.toFixed(0); $('tf-sl').value = x.sl.toFixed(0); $('tf-tp1').value = x.tp1.toFixed(0); $('tf-tp2').value = x.tp2.toFixed(0);
   $('tf-qty').value = x.qty.toFixed(5); $('tf-note').value = ''; $('tf-market').checked = x.how === 'tržně teď';
-  resize(); $('tform').hidden = false; $('tform').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  resize(); $('tform').hidden = false; goTab('obchod'); $('tform').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function renderTrades() {
   const st = journal.stats(), p = price(), act = journal.active(), hist = journal.all().filter(t => t.status === 'closed' || t.status === 'cancelled');
@@ -538,7 +561,8 @@ async function boot() {
 /* ---------- události UI ---------- */
 document.querySelectorAll('.tf').forEach(b => b.onclick = () => { if (b.dataset.tf !== tf && daily.length) setTF(b.dataset.tf); });
 document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat', 'vp'].includes(l)) events(); });
-$('evs').onclick = e => { const b = e.target.closest('.ev'); if (!b || e.target.closest('a')) return; view && view.focus(+b.dataset.t); showDetail({ t: +b.dataset.t }); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('evs-more').onclick = () => { evLimit += UI.eventsShown * 2; events(); };
+$('evs').onclick = e => { const b = e.target.closest('.ev'); if (!b || e.target.closest('a')) return; goTab('graf'); view && view.focus(+b.dataset.t); showDetail({ t: +b.dataset.t }); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 view && view.onClick(showDetail);
 $('mdet').onclick = e => {
   if (e.target.closest('[data-mclose]')) { $('mdet').hidden = true; return; }
@@ -554,7 +578,7 @@ $('pa-form').onsubmit = e => { e.preventDefault(); const v = +$('pa-price').valu
 $('pa-list').onclick = e => { const b = e.target.closest('[data-pa-del]'); if (!b) return; alerts.removePrice(b.dataset.paDel); renderAlarms(); };
 $('plans').onclick = e => {
   const tr = e.target.closest('[data-trade]'); if (tr) { openForm(plans[+tr.dataset.trade]); return; }
-  const b = e.target.closest('[data-plan]'); if (!b || !view) return; view.showPlan(plans[+b.dataset.plan]); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const b = e.target.closest('[data-plan]'); if (!b || !view) return; goTab('graf'); view.showPlan(plans[+b.dataset.plan]); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 $('tform').onsubmit = e => {
   e.preventDefault(); if (!draft) return;

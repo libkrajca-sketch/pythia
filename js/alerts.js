@@ -11,7 +11,8 @@ export function createAlerts(onFire) {
   st.prefs = { ...ALERTS, ...(st.prefs || {}) };
   st.seen = st.seen || {};
   st.history = st.history || [];
-  st.price = st.price || [];   // cenové alarmy [{id, p, up}] – up = cena musí vystoupat na p, jinak klesnout
+  st.price = st.price || [];
+  if (!st.v2) { st.history = st.history.filter(h => !/BTC ETF|ETF za/.test(h.title)); st.v2 = true; save(st); }  // úklid: hromadná ETF upozornění z 6. 12. 2026   // cenové alarmy [{id, p, up}] – up = cena musí vystoupat na p, jinak klesnout
   for (const k in st.seen) if (st.seen[k] < Date.now() - 45 * 864e5) delete st.seen[k];
   let lastPrice = null, primed = false;
 
@@ -48,7 +49,9 @@ export function createAlerts(onFire) {
   // Zavolat po každé analýze / ticku. První průchod jen označí staré události jako viděné.
   function check(A, price, tf) {
     const P = st.prefs;
+    const old = Date.now() / 1000 - (st.prefs.maxAgeDays ?? ALERTS.maxAgeDays ?? 2) * 86400;
     A.ev.forEach(e => {
+      if ((e.ot || e.t) < old) return;   // staré události (např. dočtená historie ETF / zpráv) nehlásit
       const key = tf + ':' + e.t + ':' + e.layer + ':' + e.title;
       if (e.layer === 'fund' && P.fund && e.imp >= 3) fire(key, e.title, e.txt || '');
       else if (e.kind === 'forming' && P.forming) fire(key, e.title, e.txt || '');
