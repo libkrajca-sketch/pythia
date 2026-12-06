@@ -273,6 +273,7 @@ async function runMtfBt() {
   try {
     const c4 = await fetchKlinesAll('4h', 25000), cut = Date.UTC(2023, 0, 1) / 1000;
     const r = mtfBacktest(c4, MTF, { fund: DV && DV.fund }), a = mtfBacktest(c4, MTF, { to: cut, fund: DV && DV.fund }).stats, b = mtfBacktest(c4, MTF, { from: cut, fund: DV && DV.fund }).stats, S = r.stats;
+    const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
     // filtr fundingu: porovnání bez / s filtrem jen za období, kdy je historie fundingu
     let fr = [];
     if (DV && DV.fund && DV.fund.length > 300) {
@@ -281,7 +282,6 @@ async function runMtfBt() {
       fr = [['Bez filtru fundingu <span class="note">od ' + dstr(f0) + '</span>', sg(x0.totalR, f2(x0.totalR) + ' R') + ' <span class="note">' + x0.n + '× PF ' + f2(x0.pf) + '</span>'],
         ['S filtrem fundingu', sg(x1.totalR, f2(x1.totalR) + ' R') + ' <span class="note">' + x1.n + '× PF ' + f2(x1.pf) + (MTF.fund.on ? ' · zapnutý' : ' · vypnutý') + '</span>']];
     }
-    const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
     $('mtf-bt-st').textContent = c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, ' +
       Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MTF.exit.trailAtr > 0 ? 'trailing za 4H EMA' + MTF.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
