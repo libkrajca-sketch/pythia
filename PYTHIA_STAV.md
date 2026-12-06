@@ -103,6 +103,15 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 17:00 – RŠERŠE metod z literatury + test (tools/strategy-lab.mjs, poplatky 0,04 %/strana, bez skluzu):**
+- Literatura: BTC hodinově spíš mean-reverts (De Nicola, Ledger 2021) → trend-pullback na 1H bojuje proti tomu (vysvětluje slabou Rychlou 1H);
+  trend following funguje (time-series momentum; Donchian ensemble – Zarattini, Pagani, Barbon 2025); hodinové/kalendářní anomálie nejsou trvalé (Baur et al. 2019).
+- A) 1H návrat po velkém pohybu (fade 2,5–4 ATR, ve směru 1D): všechny varianty PF 0,3–0,7 → ZAMÍTNUTO (po poplatcích prodělává).
+- B) **4H Donchian průraz** (close nad max./pod min. N svíček, jen ve směru 1D close vs. EMA50, SL 2 ATR, trailing za opačný kanál N/2):
+  N=20: 44,6 obchodů/rok, 34 %, ΣR +179, PF 1,89 (půlky 1,94 / 1,84), 9 z 10 let kladných, max. propad 10 R, nejdelší série ztrát 13, bez 5 nejlepších +96 R.
+  N=40: 29/rok, PF 2,17; N=60: 24/rok, PF 2,38. Robustní napříč N i obdobími. → KANDIDÁT na 3. strategii (papír), návrh nahradit Rychlou 1H.
+  Pozor: bez skluzu u průrazů a gapů přes stop; nízká úspěšnost (34 %) = dlouhé série ztrát.
+
 **6. 12. 16:50 – úpravy Rychlé 1H (backtest 1H 2022–2026, půlky = do / od 7/2024):** dnes 35/rok PF 1,04 (0,89 / 1,15).
 EMA 50/200 PF 1,20 (0,84 / 1,47) · trailing 1 ATR 1,16 (0,98 / 1,27) · seance 7–21 UTC 1,17 (0,98 / 1,31) · pullBars 12 + EMA 50/200 1,25 (0,70 / 1,69) ·
 jen Long PF 0,83 (Longy na 1H prodělávají). Kombinace se nesčítají. Žádná varianta není kladná v první půlce → závislé na režimu trhu,
