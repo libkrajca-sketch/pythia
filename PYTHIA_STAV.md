@@ -103,6 +103,11 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**6. 12. 2026 16:05 – ROZHODNUTÍ: sbírat paper výsledky (fáze 1).** Libor chce, aby bot časem obchodoval sám naostro.
+Plán: 1) papír do ≥ 20–30 obchodů a Ø R v normě a > 0 (karta Bot → Backtest vs. realita) · 2) Binance Futures testnet
+(příkazy SL/TP na burze; nutný EU server nebo PC – GitHub Actions jsou v USA a burzy USA blokují) · 3) ostrý malý účet s limity.
+Do té doby neměnit parametry hierarchie (MTF). Kontrola: týdně karta Bot, měsíčně porovnání s backtestem.
+
 **6. 12. 2026 16:10 (SW pythia-v26):**
 - Karta Bot → „Backtest vs. realita“ (od MTF.expect.since = 6. 12.): obchodů vs. čekaných (12,8/rok), úspěšnost a Ø R proti backtestu
   (46 %, +0,40 R) s pásmem „norma“ = ±2 směrodatné chyby (sdR 1,97 R); do 10 obchodů „málo dat“. Hodnoty v MTF.expect.
