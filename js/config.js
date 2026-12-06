@@ -92,7 +92,8 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 
 // Hierarchie timeframů 1W → 1D → 4H (mtfAt / mtfBacktest v analysis.js).
 // w: týdenní režim – close vs. EMA[0] a EMA[0] vs. EMA[1] → Býčí / Medvědí / Neutrální (povolený směr).
-// d: denní strategie – ADX ≥ adxTrend = trend, ≤ adxRange = boční trh, mezi = slabý trend; volatilita (ATR/cena) v percentilu ≥ volExtreme
+// d: denní strategie (6. 12. 16:10 ADX 25 → 20: 12,8 → 16,8 obchodů/rok, +47 → +84 R, PF 1,72 → 2,02, lepší v obou polovinách;
+//    trend je monotónní – ADX 15–22 vše lepší než 25) – ADX ≥ adxTrend = trend, ≤ adxRange = boční trh, mezi = slabý trend; volatilita (ATR/cena) v percentilu ≥ volExtreme
 //    za posledních volLook dní = neobchodovat. Směr dne = close a EMA[0] vůči EMA[1].
 // h4: vstup v trendu = návrat k EMA[0] (touch = tolerance) za posledních pullBars svíček + potvrzující svíčka zpět ve směru,
 //    align = 4H EMA[0] musí být ve směru obchodu, RSI v pásmu; SL za extrém + slAtr × ATR (min minSlAtr, max maxSlAtr), cíle tpR × riziko.
@@ -114,16 +115,16 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 export const MTF = {
   sides: 'both',
   w: { ema: [20, 50] },
-  d: { ema: [20, 50], adxTrend: 25, adxRange: 20, volExtreme: 0.95, volLook: 365 },
+  d: { ema: [20, 50], adxTrend: 20, adxRange: 15, volExtreme: 0.95, volLook: 365 },
   h4: { entry: 'limit', ema: [20, 50], touch: 0.003, pullBars: 6, align: true, rsiLong: [40, 70], rsiShort: [30, 60], slAtr: 0.5, minSlAtr: 1, maxSlAtr: 4, tpR: [1.5, 3], minRR: 1 },
   range: { bb: 20, bbK: 2, rsiLong: 40, rsiShort: 60 },
   risk: { full: 1, half: 0, range: 0 },
   exit: { trailAtr: 0.5, tp2: false },
   lvl: { on: false, bars: 500, par: PAR['1d'] },
   fund: { on: true, days: 7, minShort: 0, maxLong: null },
-  // expect = co čekat od paper bota podle backtestu (2018–2026, 117 obchodů) – karta Bot porovnává s realitou;
+  // expect = co čekat od paper bota podle backtestu (2018–2026, 154 obchodů, ADX 20) – karta Bot porovnává s realitou;
   // sdR = směrodatná odchylka R jednoho obchodu (pro pásmo „ještě v normě“ = průměr ± 2 · sdR / √n), since = od kdy bot jede podle hierarchie
-  expect: { win: 0.46, avgR: 0.40, pf: 1.72, perYear: 12.8, mdd: 0.125, sdR: 1.97, since: '2026-12-06', minN: 10 },
+  expect: { win: 0.49, avgR: 0.55, pf: 2.02, perYear: 16.8, mdd: 0.10, sdR: 2.32, since: '2026-12-06', minN: 10 },
   bt: { riskPct: 1, feePct: 0.04, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 

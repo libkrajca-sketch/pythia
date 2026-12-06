@@ -107,6 +107,10 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
 Plán: 1) papír do ≥ 20–30 obchodů a Ø R v normě a > 0 (karta Bot → Backtest vs. realita) · 2) Binance Futures testnet
 (příkazy SL/TP na burze; nutný EU server nebo PC – GitHub Actions jsou v USA a burzy USA blokují) · 3) ostrý malý účet s limity.
 Do té doby neměnit parametry hierarchie (MTF). Kontrola: týdně karta Bot, měsíčně porovnání s backtestem.
+**16:15 – VÝJIMKA (bot zatím 0 obchodů, srovnání se nic neztratí): Libor chtěl vyšší frekvenci → MTF.d.adxTrend 25 → 20 (adxRange 15).**
+Backtest: 16,8 obchodů/rok (dřív 12,8), +84,2 R (+47,0), PF 2,02 (1,72), propad 10 % (12 %); do 2022 PF 2,25, od 2023 +26,2 R PF 1,73.
+Robustní: ADX 15/18/20/22 všechny lepší než 25. Odmítnuto: slabý trend ×0,5 (29,7/rok, ale od 2023 PF 1,00), boční trh (PF 1,52).
+MTF.expect přepočteno (49 %, Ø +0,55 R, sdR 2,32). Další zvýšení frekvence = druhá strategie o patro níž (1D → 4H → 1H) – zvážit později.
 
 **6. 12. 2026 16:10 (SW pythia-v26):**
 - Karta Bot → „Backtest vs. realita“ (od MTF.expect.since = 6. 12.): obchodů vs. čekaných (12,8/rok), úspěšnost a Ø R proti backtestu
