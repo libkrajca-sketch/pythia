@@ -371,6 +371,12 @@ async function loadBot() {
 }
 function renderBot() {
   const hm = t => new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const mtfMode = BOT.mode === 'mtf';
+  $('bot-h').textContent = 'Paper bot · ' + (mtfMode ? 'hierarchie 1W → 1D → 4H' : 'skóre 1D');
+  if (mtfMode) $('bot-desc').textContent = 'Obchoduje papírově (bez peněz) podle hierarchie: týden určí směr, den musí být v silném trendu stejným směrem (ADX ≥ ' + MTF.d.adxTrend + '), ' +
+    'na 4H limitní příkaz u EMA' + MTF.h4.ema[0] + ' (platí do další 4H svíčky), riziko ' + BOT.maxRiskPct + ' %. ' + Math.round(MTF.bt.partial * 100) + ' % na cíli 1 (' + String(MTF.h4.tpR[0]).replace('.', ',') + ' R), pak SL na vstup a trailing za 4H EMA' + MTF.h4.ema[0] + '. ' +
+    (MTF.fund.on ? 'Short se neotevře při záporném fundingu (Ø ' + MTF.fund.days + ' dní). ' : '') + 'Limity: max. 1 pozice, pauza 24 h po stop-lossu, denní ztráta ' + BOT.dayLossPct + ' %, týdenní ' + BOT.weekLossPct + ' %. ' +
+    'Běží zdarma na GitHub Actions každých 15 min, stav v pythia-data/paper.json. Mechanická pravidla, ne doporučení.';
   if (!sync.connected()) { $('bot-st').textContent = 'Paper bot ukládá stav do repozitáře ' + SYNC.repo + '. Připoj klíč v kartě Obchody → Synchronizace.'; ['bot-stats', 'bot-eq', 'bot-act', 'bot-hist', 'bot-log'].forEach(id => $(id).innerHTML = ''); return; }
   if (botErr) { $('bot-st').textContent = botErr; $('bot-st').className = 'note dn'; return; }
   $('bot-st').className = 'note';

@@ -128,8 +128,10 @@ export function botStep(st, m, B, now) {
   }
 
   st.trades = st.trades.slice(0, B.maxHistory);
+  const prevKey = st.last ? [st.last.mode, st.last.label, st.last.why].join('|') : '';
   st.last = { t: now, mode: m.mode || 'score', price: m.price, score: m.score ? m.score.score : null, label: m.score ? m.score.label : null, why: why || 'vstup zadán', equity: botEquity(st) };
-  if (changed || now - (st.saved || 0) >= B.heartbeatH * 3600) { st.saved = now; changed = true; }
+  // uložit i při změně režimu / důvodu (aby karta v appce ukazovala aktuální rozhodnutí), jinak heartbeat
+  if (changed || prevKey !== [st.last.mode, st.last.label, st.last.why].join('|') || now - (st.saved || 0) >= B.heartbeatH * 3600) { st.saved = now; changed = true; }
   return { st, msgs, changed };
 }
 
