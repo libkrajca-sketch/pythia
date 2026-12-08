@@ -76,3 +76,27 @@ Testováno 7 variant (N 20/60, pivoty, min. knot 0,3 ATR, tělo svíčky) × Lon
   → po „vybrání stopek“ pod minimem cena spíš **pokračuje dolů**. Obrácený obchod (short) PF 1,69, ale jen 31 obchodů a výběr až po pohledu na data → nepoužívat.
 - 4H: vše kolem nuly (|t| < 2,5 při ~50 testech = šum).
 Závěr: sweep je v appce jen jako informace (událost imp 3, karta Edge měří dál), do skóre, hierarchie ani bota nejde.
+
+
+## 8. 12. 2026 – Donchian soubor a velikost podle volatility (tools/ens-lab.mjs, GitHub Actions)
+Data Binance 4H 17. 8. 2017 – 8. 12. 2026, skluz 0,05 %, poplatek 0,04 %/strana. Výnos bez složeného úročení (eq = 1 + Σ R × riziko), PF v půlkách do / od 1. 1. 2023.
+
+| Varianta | obch./rok | výnos/rok | propad | PF | PF do 2023 / od 2023 | nejhorší rok |
+|---|---|---|---|---|---|---|
+| Donchian N 20, riziko 1 % (papír „Don“) | 44,7 | 17,8 % | 4,7 % | 1,79 | 1,83 / 1,74 | −2,8 % |
+| N 40, 1 % | 29,3 | 19,1 % | 6,8 % | 2,07 | 2,29 / 1,84 | −7,3 % |
+| N 60, 1 % | 24,3 | 20,6 % | 5,9 % | 2,29 | 2,82 / 1,71 | −7,2 % |
+| Soubor 20+40+60, každý 1/3 % | 98,3 | 19,2 % | 5,0 % | 2,02 | 2,25 / 1,77 | −4,1 % |
+| N 20 + velikost podle volatility | 44,7 | 23,3 % | 6,0 % | 1,97 | 1,92 / 2,03 | −1,6 % |
+| **Soubor + velikost podle volatility** | 98,3 | **25,6 %** | **4,4 %** | **2,28** | **2,44 / 2,10** | −3,7 % |
+| Soubor, opačně (víc rizika při vysoké vol.) | 98,3 | 13,5 % | 9,2 % | 1,74 | 2,05 / 1,39 | −4,6 % |
+| Hierarchie 1 % | 16,8 | 8,7 % | 7,0 % | 1,95 | 2,20 / 1,63 | −2,3 % |
+| Hierarchie + velikost podle volatility | 16,8 | 9,4 % | 7,8 % | 2,00 | 2,32 / 1,61 | −5,6 % |
+
+- Velikost podle volatility: k = medián(vol30 za 365 dní) / vol30, omezeno 0,5–1,5 (Ø k u obchodů 1,06). Parametry zvolené předem, NELADĚNÉ.
+  U Donchianu zlepšuje PF v obou půlkách (PF nezávisí na celkové výši rizika → zlepšení není jen „víc rizika“); opačná varianta horší → logika sedí.
+  U hierarchie bez přínosu (MAR 1,25 → 1,20) → NEPOUŽITO.
+- Soubor: lepší než N 20 v obou půlkách, ale souběh pozic je vysoký (24 % času všechny 3 → obchody nejsou nezávislé; skutečný „počet obchodů“ je menší).
+  N 60 samotný má lepší PF, ale slábne (2,82 → 1,71) → soubor je robustnější volba než výběr nejlepšího N.
+- ensBacktest (analysis.js) ověřen proti labu: 902 obchodů, 97/rok, 32 %, Ø +0,58 R, sdR 3,59, PF 2,02 (nevážené R), výnos 25,3 %/rok, propad 4,4 %.
+- → nová papírová strategie „donens“ (Donchian soubor 20/40/60 + volatilita), vlastní účet 1 000 $; stávající „Don“ (N 20) běží dál beze změny jako kontrola.

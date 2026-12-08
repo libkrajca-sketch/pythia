@@ -103,6 +103,16 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**8. 12. 2026 19:00 – 4. PAPÍROVÁ STRATEGIE „Donchian soubor 20/40/60“ (donens, SW pythia-v32; Libor: nejdřív papír, napojení na burzu až po výsledcích):**
+- Lab tools/ens-lab.mjs (výsledky v EDGE_VYSLEDKY.md): soubor kanálů 20/40/60 + velikost podle volatility → 25,6 %/rok, propad 4,4 %, PF 2,28 (2,44 / 2,10)
+  vs. dnešní Don N 20 17,8 %/rok, PF 1,79. Velikost podle volatility u hierarchie bez přínosu → nepoužito. Parametry neladěné (zvolené předem).
+- analysis.js (@n8n): donSubs, volPrep, volK, ensBacktest. config: STRATS „donens“ (over.ens, over.vol, over.expect: 32 %, Ø +0,58 R, PF 2,02, 97/rok, sdR 3,59).
+- Bot (paper-bot.mjs runDonEns): pythia-data/paper-ens.json, 3 pod-účty po 333 $ (st.subs[N]), riziko 1 % pod-účtu × k (strop 1,5 %), každý kanál vlastní pozice,
+  trailing za N/2. Zprávy „[Donchian soubor · N 40]“. Appka: pod-účty sloučené (ensFlat), karta Signály ukazuje všechny 3 kanály + k, backtest přes ensBacktest.
+- Ověřeno: syntaxe, DRY_RUN se simulovanými daty (3 vstupy, k 1,17), appka headless 390 px (karta Bot, porovnání, Signály, backtest), ensBacktest na GitHubu = lab.
+- Kontrola: po ~20–30 obchodech (≈ 3–4 měsíce) Ens vs. Don vs. backtest. Pozor: obchody souboru jsou korelované (často všechny 3 najednou).
+- Laboratoř běží na větvi lab-ens (dočasná, workflow jen pro push na ni).
+
 **8. 12. 2026 18:40 – OPRAVY PO KONTROLE (Libor „ano“, nasazeno):**
 - Keepalive: .github/workflows/keepalive.yml – 1. den v měsíci 4:23 UTC commit .github/keepalive → GitHub nevypne paper bota po 60 dnech.
   Ručně jde spustit Actions → Pythia keepalive → Run workflow.

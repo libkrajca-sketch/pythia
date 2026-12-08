@@ -155,7 +155,7 @@ export const STRATS = [
   // soubor + volatilita 25,6 % PF 2,28 (2,44 / 2,10), propad 4,4 % (bez složeného úročení). Parametry zvolené předem, neladěné.
   { id: 'donens', type: 'donchian', name: 'Donchian soubor 20/40/60', short: 'Ens', path: 'paper-ens.json', lo: '4h', bot: { cooldownH: 0 },
     over: { ens: [20, 40, 60], vol: { look: 30, medDays: 365, min: 0.5, max: 1.5 },
-      expect: { win: 0.37, avgR: 0.55, pf: 2.0, perYear: 98, mdd: 0.05, sdR: 2.9, since: '2026-12-08', minN: 20 } } }
+      expect: { win: 0.32, avgR: 0.58, pf: 2.02, perYear: 97, mdd: 0.044, sdR: 3.59, since: '2026-12-08', minN: 20 } } }
   // Vyřazeno 6. 12. 2026 (backtest ≈ nula): { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', path: 'paper-1h.json', lo: '1h', over: { dur: {…, lo: 3600} } }
 ];
 // Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
