@@ -110,7 +110,10 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   Test: gap přes limit i SL → −0,11 R místo plné ztráty; běžný případ −1,01 R. n8n přegenerováno.
 - paper-bot.mjs: posunutý / naplněný čekající limit označí signál své 4H svíčky jako použitý (mtfSigT) → žádný druhý vstup ze stejného signálu.
 - Deník (pythia-data/obchody.json): 4 skryté čekající limity z 5.–6. 12. zrušeny (status cancelled, reason „zrušeno“, novější updatedAt → přepíše i zařízení).
-- Zbývá na Liborovi: zkontrolovat datum expirace PYTHIA_DATA_TOKEN (GitHub → Settings → Developer settings → Fine-grained tokens).
+- Tokeny ověřeny 8. 12.: „Pythia“ platí do 5. 12. 2027, „n8n pythia-bot“ do 6. 12. 2027 → obnovit (Regenerate) na začátku 12/2027,
+  pak aktualizovat secret PYTHIA_DATA_TOKEN v repu pythia a klíč synchronizace v appce.
+- GitHub spouští paper bota zhruba 1× za hodinu místo à 15 min (běžné u cronu zdarma). SL/cíle se dohledají ze 15min svíček,
+  vstupy mohou být až ~1 h zpožděné. Případné řešení: cron-job.org → workflow_dispatch à 15 min (nutný token s Actions: write).
 **8. 12. 2026 18:00 – KONTROLA (Libor „prověř Pythii“, jen čtení, nic neměněno):**
 - Bot běží: pythia-data má commity průběžně 6.–8. 12. (poslední uložení 8. 12. 12:58 UTC), zprávy denně (6. 12. +0,4 · 7. 12. +0,5 · 8. 12. −0,6),
   funding z OKX, Binance přes data-api.binance.vision. Syntaxe všech js/tools OK, SW pythia-v31, workflow má concurrency.
