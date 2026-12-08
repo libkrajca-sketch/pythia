@@ -103,6 +103,10 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**8. 12. 2026 19:20 – TEST 1H DONCHIAN (Libor „otestuj“) → nepřidáno:** krátké kanály 1H zamítnuty (PF 1,2–1,4); dlouhé (N 80–240) jsou časově
+tatáž strategie jako 4H (korelace 0,90, PF souboru 2,03 vs. 2,01) a se zpožděním 1 h (GitHub) padají na PF 1,42. Vrátit se k tomu až s botem na serveru
+(1H soubor 80/160/240 jako kandidát na náhradu 4H souboru). Detail v EDGE_VYSLEDKY.md, skript tools/don1h-lab.mjs.
+
 **8. 12. 2026 19:00 – 4. PAPÍROVÁ STRATEGIE „Donchian soubor 20/40/60“ (donens, SW pythia-v32; Libor: nejdřív papír, napojení na burzu až po výsledcích):**
 - Lab tools/ens-lab.mjs (výsledky v EDGE_VYSLEDKY.md): soubor kanálů 20/40/60 + velikost podle volatility → 25,6 %/rok, propad 4,4 %, PF 2,28 (2,44 / 2,10)
   vs. dnešní Don N 20 17,8 %/rok, PF 1,79. Velikost podle volatility u hierarchie bez přínosu → nepoužito. Parametry neladěné (zvolené předem).

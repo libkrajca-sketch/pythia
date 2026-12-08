@@ -100,3 +100,25 @@ Data Binance 4H 17. 8. 2017 – 8. 12. 2026, skluz 0,05 %, poplatek 0,04 %/stran
   N 60 samotný má lepší PF, ale slábne (2,82 → 1,71) → soubor je robustnější volba než výběr nejlepšího N.
 - ensBacktest (analysis.js) ověřen proti labu: 902 obchodů, 97/rok, 32 %, Ø +0,58 R, sdR 3,59, PF 2,02 (nevážené R), výnos 25,3 %/rok, propad 4,4 %.
 - → nová papírová strategie „donens“ (Donchian soubor 20/40/60 + volatilita), vlastní účet 1 000 $; stávající „Don“ (N 20) běží dál beze změny jako kontrola.
+
+
+## 8. 12. 2026 – Donchian na 1H (tools/don1h-lab.mjs, GitHub Actions, 1H 81 485 svíček 2017-08 – 2026-12)
+Stejná pravidla jako DON (1D EMA50 filtr, SL 2 ATR, trailing N/2), skluz 0,05 %, poplatek 0,04 %/strana. Simulátor ověřen proti donBacktest (shodné R).
+| Varianta | obch./rok | výnos/rok | propad | PF | do 2023 / od 2023 |
+|---|---|---|---|---|---|
+| 4H N 20 (papír Don) | 44 | 17,6 % | 4,7 % | 1,79 | 1,83 / 1,74 |
+| 1H N 20 | 150 | 19,7 % | 15,2 % | 1,24 | 1,32 / 1,14 |
+| 1H N 40 | 93 | 22,4 % | 11,9 % | 1,36 | 1,65 / 1,10 |
+| 1H N 80 (≈ časově 4H N 20) | 57 | 31,6 % | 7,1 % | 1,75 | 1,89 / 1,60 |
+| 1H N 120 | 43 | 32,0 % | 7,5 % | 1,99 | 2,11 / 1,83 |
+| 1H N 80 se zpožděním 1 h (bot na GitHubu) | 55 | 17,0 % | 13,6 % | 1,42 | 1,63 / 1,18 |
+| 1H N 80, skluz 0,1 % | 57 | 26,4 % | 7,7 % | 1,61 | 1,76 / 1,44 |
+| 1H soubor 80/160/240 | 124 | 32,9 % | 7,8 % | 2,03 | 2,25 / 1,77 |
+| 4H soubor 20/40/60 | 97 | 18,7 % | 5,0 % | 2,01 | 2,25 / 1,73 |
+
+Závěr – 1H ZATÍM NEPŘIDÁVAT:
+- Krátké kanály na 1H (N 20–40) slabé (PF 1,2–1,4, od 2023 ~1,1, propad 12–15 %) → zamítnuto (sedí s literaturou: BTC hodinově spíš mean-reverts).
+- Dlouhé kanály 1H (N 80–240) = časově stejná strategie jako 4H 20–60: korelace měsíčních R 4H N 20 vs. 1H N 80 = 0,90, PF souboru stejný (2,03 vs. 2,01, půlky shodné).
+  Vyšší výnos jen díky těsnějšímu stopu (2 ATR z 1H) = větší pozice na stejné riziko, ne novému edge. Portfolio 4H N 20 + 1H N 80 = jen dvojnásobné riziko (propad 9 %).
+- Citlivé na provedení: zpoždění 1 h (dnešní GitHub cron) srazí N 80 na PF 1,42 (od 2023 1,18), skluz 0,1 % na 1,61.
+- Znovu zvážit až s botem na serveru (kontrola à 1 min): 1H soubor 80/160/240 jako možná náhrada 4H souboru – na papíře proti 4H.
