@@ -1,6 +1,6 @@
 // Pythia – propojení UI
 import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON } from './config.js';
-import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents, mtfMerge, mtfDur, mtfLbl, donPrepare, donAt, donBacktest } from './analysis.js';
+import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents, mtfMerge, mtfDur, mtfLbl, donPrepare, donAt, donBacktest, donSubs, ensBacktest, volPrep, volK } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
 import { createChartView } from './chart.js';
@@ -347,7 +347,8 @@ function computeMtf() {
     const c4 = tf === '4h' ? candles : cache['4h'];
     if (!c4 || !daily.length) { MT = null; renderMtf(); return; }
     const i = c4[c4.length - 1].time + 14400 <= Date.now() / 1000 ? c4.length - 1 : c4.length - 2;
-    MT = donAt(donPrepare(c4, daily, M), i, M); MT.don = true; renderMtf(); if (A && PLAN.biasFrom === 'mtf') plan(); return;
+    const all = donSubs(M).map(Q => ({ n: Q.n, exitN: Q.exitN, r: donAt(donPrepare(c4, daily, Q), i, Q) })), hit = all.find(x => x.r.signal) || all[0];
+    MT = { ...hit.r, don: true, n: hit.n, exitN: hit.exitN, subs: M.ens ? all : null, k: M.vol ? volK(volPrep(daily, M.vol), Date.now() / 1000, M.vol) : null }; renderMtf(); if (A && PLAN.biasFrom === 'mtf') plan(); return;
   }
   const cLo = S.lo === '4h' ? (tf === '4h' ? candles : cache['4h']) : stratCache[S.lo];
   if (S.lo !== '4h' && !cLo) { MT = null; renderMtf(); loadStratTF(S.lo); return; }
@@ -390,14 +391,16 @@ function renderDon() {
   const li = (k, a, b, cls, why) => '<li><span><b>' + k + '</b>' + esc(a) + (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</span><b class="' + cls + '">' + esc(b) + '</b></li>';
   $('mtf-tf').innerHTML = '<span class="light ' + dc(T.dir) + '">1D ' + (T.dir > 0 ? '▲' : T.dir < 0 ? '▼' : '■') + '</span><span class="light ' + (s ? dc(s.L ? 1 : -1) : '') + '">4H ' + (s ? (s.L ? 'průraz ▲' : 'průraz ▼') : 'čeká') + '</span>';
   $('mtf-steps').innerHTML = li('1D', 'Filtr trendu – povolený směr', T.label ? T.label + (T.dir > 0 ? ' · jen Long' : ' · jen Short') : '—', dc(T.dir), T.why) +
-    li('4H', 'Kanál ' + P.n + ' svíček', C ? usd(C.lo) + ' – ' + usd(C.hi) : '—', '', C && C.why) +
+    (MT.subs ? MT.subs.map(x => li('4H', 'Kanál ' + x.n + ' svíček', x.r.ch ? usd(x.r.ch.lo) + ' – ' + usd(x.r.ch.hi) : '—', x.r.signal ? dc(x.r.signal.L ? 1 : -1) : '', x.r.why)).join('') +
+      (MT.k != null ? li('Vol.', 'Velikost podle volatility', 'riziko × ' + MT.k.toFixed(2).replace('.', ','), '', 'k = medián volatility za rok / volatilita za ' + P.vol.look + ' dní, omezeno ' + String(P.vol.min).replace('.', ',') + '–' + String(P.vol.max).replace('.', ',')) : '')
+      : li('4H', 'Kanál ' + P.n + ' svíček', C ? usd(C.lo) + ' – ' + usd(C.hi) : '—', '', C && C.why)) +
     li('→', 'Vstup', s ? 'signál' : 'čekat', s ? dc(s.L ? 1 : -1) : '', MT.why);
   mtfSig = null;
   if (!s) { $('mtf-sig').innerHTML = ''; return; }
-  const cap = +$('cap').value || 0, d = Math.abs(s.entry - s.sl), qty = cap * BOT.maxRiskPct / 100 / d, k = s.L ? 1 : -1;
-  mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.entry + k * 2 * d, tp2: s.entry + k * 4 * d, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: 2, risk: cap * BOT.maxRiskPct / 100, how: 'tržně teď' };
+  const rp = MT.subs ? BOT.maxRiskPct / MT.subs.length * (MT.k || 1) : BOT.maxRiskPct, cap = +$('cap').value || 0, d = Math.abs(s.entry - s.sl), qty = cap * rp / 100 / d, k = s.L ? 1 : -1;
+  mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.entry + k * 2 * d, tp2: s.entry + k * 4 * d, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: 2, risk: cap * rp / 100, how: 'tržně teď' };
   $('mtf-sig').innerHTML = '<div class="mtfsig on"><b class="' + (s.L ? 'up' : 'dn') + '">' + (s.L ? 'Long' : 'Short') + '</b> · ' + esc(s.kind) +
-    '<div class="note">Vstup ~' + usd(s.entry) + ' · SL ' + usd(s.sl) + ' (' + P.slAtr + '× ATR) · bez pevného cíle – trailing stop za ' + (s.L ? 'minimum' : 'maximum') + ' posledních ' + P.exitN + ' svíček 4H · riziko ' + BOT.maxRiskPct + ' % kapitálu. Cíle ve formuláři (2 R / 4 R) jsou jen orientační.</div>' +
+    '<div class="note">Vstup ~' + usd(s.entry) + ' · SL ' + usd(s.sl) + ' (' + P.slAtr + '× ATR) · bez pevného cíle – trailing stop za ' + (s.L ? 'minimum' : 'maximum') + ' posledních ' + (MT.exitN || P.exitN) + ' svíček 4H · riziko ' + (Math.round(rp * 100) / 100).toString().replace('.', ',') + ' % kapitálu' + (MT.subs ? ' (1/' + MT.subs.length + ' souboru × k volatility)' : '') + '. Cíle ve formuláři (2 R / 4 R) jsou jen orientační.</div>' +
     '<div class="row2" style="margin-top:8px"><button class="btn primary" type="button" id="mtf-trade">Realizovat obchod</button></div></div>';
 }
 /* ---------- ETF toky (data ukládá paper bot do pythia-data/etf.json) ---------- */
@@ -472,10 +475,10 @@ async function runDonBt(ST, P, nB) {
   $('mtf-run').disabled = true; $('mtf-bt-st').textContent = ST.name + ': stahuji 4H historii (~' + Math.ceil(nB / 1000) + ' dotazů) a počítám…';
   try {
     const c4 = await fetchKlinesAll('4h', nB), cut = Date.UTC(2023, 0, 1) / 1000;
-    const r = donBacktest(c4, P), a = donBacktest(c4, P, { to: cut }).stats, b = donBacktest(c4, P, { from: cut }).stats, S = r.stats;
+    const bt = P.ens ? ensBacktest : donBacktest, r = bt(c4, P), a = bt(c4, P, { to: cut }).stats, b = bt(c4, P, { from: cut }).stats, S = r.stats;
     const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
     $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Vstup na open další svíčky, riziko ' + P.bt.riskPct + ' % na obchod, poplatek ' + String(P.bt.feePct).replace('.', ',') + ' %/strana, ' +
-      'SL ' + P.slAtr + '× ATR, bez cíle, trailing za kanál ' + P.exitN + ' svíček. Skluz ' + String(P.bt.slipPct || 0).replace('.', ',') + ' % na vstup a stop (gap přes stop = open). Minulost nezaručuje budoucnost.';
+      'SL ' + P.slAtr + '× ATR, bez cíle, trailing za kanál ' + (P.ens ? 'N/2' : P.exitN) + ' svíček.' + (P.ens ? ' Soubor kanálů ' + P.ens.join(' / ') + ', každý 1/' + P.ens.length + ' rizika' + (P.vol ? ' × k podle volatility' : '') + ', kapitál bez složeného úročení.' : '') + ' Skluz ' + String(P.bt.slipPct || 0).replace('.', ',') + ' % na vstup a stop (gap přes stop = open). Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
       ['Do ' + dstr(cut), sg(a.totalR, f2(a.totalR) + ' R') + ' <span class="note">PF ' + f2(a.pf) + '</span>'], ['Od ' + dstr(cut), sg(b.totalR, f2(b.totalR) + ' R') + ' <span class="note">PF ' + f2(b.pf) + '</span>']]
@@ -554,10 +557,18 @@ function renderEdge() {
 
 /* ---------- papírový bot (běží na GitHub Actions, tady jen čtení paper.json) ---------- */
 let BS = null, BSall = {}, botErr = '';
+// Donchian soubor ukládá pod-účty (st.subs[N]) → pro kartu se sloučí do jednoho účtu (kapitál = součet, obchody a log dohromady)
+function ensFlat(st) {
+  if (!st || !st.subs) return st;
+  const ss = Object.entries(st.subs);
+  return { ...st, cap0: ss.reduce((a, [, x]) => a + x.cap0, 0), trades: ss.flatMap(([, x]) => x.trades || []).sort((a, b) => b.createdAt - a.createdAt),
+    log: ss.flatMap(([n, x]) => (x.log || []).map(l => ({ ...l, txt: 'N ' + n + ': ' + l.txt }))).sort((a, b) => b.t - a.t),
+    pause: ss.filter(([, x]) => x.pause).map(([n, x]) => 'N ' + n + ' ' + x.pause).join(', ') || null };
+}
 async function loadBot() {
   if (!sync.connected()) { BS = null; botErr = ''; renderBot(); return; }
   $('bot-st').textContent = 'Načítám…';
-  try { const all = await Promise.all(STRATS.map(x => sync.getFile(x.path).catch(() => null))); STRATS.forEach((x, k) => BSall[x.id] = all[k]); botErr = ''; }
+  try { const all = await Promise.all(STRATS.map(x => sync.getFile(x.path).catch(() => null))); STRATS.forEach((x, k) => BSall[x.id] = ensFlat(all[k])); botErr = ''; }
   catch (e) { botErr = e.message || 'Načtení selhalo.'; }
   renderBot();
 }
@@ -567,7 +578,10 @@ function renderBot() {
   if (mtfMode) BS = BSall[SS.id] || null;
   stratChips('bot-strats'); $('bot-cmp').innerHTML = mtfMode && STRATS.length > 1 ? stratCompare() : '';
   $('bot-h').textContent = 'Paper bot · ' + (mtfMode ? SS.name : 'skóre 1D');
-  if (mtfMode && isDon(SS)) $('bot-desc').textContent = 'Obchoduje papírově (vlastní účet 1 000 $) průrazy kanálu: Long, když 4H svíčka zavře nad maximem předchozích ' + SMM.n + ' svíček a 1D je nad EMA' + SMM.dEma + ' (Short zrcadlově). ' +
+  if (mtfMode && isDon(SS) && SMM.ens) $('bot-desc').textContent = 'Obchoduje papírově (vlastní účet 1 000 $ = 3 pod-účty po 333 $) soubor průrazů kanálu ' + SMM.ens.join(' / ') + ' svíček 4H, každý kanál vlastní pozice. ' +
+    'Long při close nad maximem kanálu a 1D nad EMA' + SMM.dEma + ' (Short zrcadlově), SL ' + SMM.slAtr + '× ATR, bez cíle – trailing za kanál N/2. Riziko 1 % pod-účtu × k podle volatility ' +
+    '(klidný trh víc, divoký míň, ' + String(SMM.vol.min).replace('.', ',') + '–' + String(SMM.vol.max).replace('.', ',') + '×) → celý soubor max. ~1 % kapitálu. Stav v pythia-data/' + SS.path + '. Mechanická pravidla, ne doporučení.';
+  else if (mtfMode && isDon(SS)) $('bot-desc').textContent = 'Obchoduje papírově (vlastní účet 1 000 $) průrazy kanálu: Long, když 4H svíčka zavře nad maximem předchozích ' + SMM.n + ' svíček a 1D je nad EMA' + SMM.dEma + ' (Short zrcadlově). ' +
     'Vstup tržně, SL ' + SMM.slAtr + '× ATR, bez pevného cíle – trailing stop za minimum/maximum posledních ' + SMM.exitN + ' svíček 4H, takže drží velké trendy. Vyhrává ~1/3 obchodů, zisk dělají ty velké. ' +
     'Riziko ' + BOT.maxRiskPct + ' %, max. 1 pozice, denní ztráta ' + BOT.dayLossPct + ' %, týdenní ' + BOT.weekLossPct + ' %. Stav v pythia-data/' + SS.path + '. Mechanická pravidla, ne doporučení.';
   else if (mtfMode) $('bot-desc').textContent = 'Obchoduje papírově (bez peněz, vlastní účet 1 000 $ pro každou strategii) podle hierarchie: ' + SL.hi + ' určí směr, ' + SL.mid + ' musí být v silném trendu stejným směrem (ADX ≥ ' + SMM.d.adxTrend + '), ' +

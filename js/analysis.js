@@ -636,4 +636,32 @@ export function donBacktest(c4, P, opts = {}) {
   if (pos) closeAt(c4[last].close, last, 'konec');
   return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };
 }
+
+// ======================= Donchian soubor + velikost podle volatility (8. 12. 2026) =======================
+// Soubor = několik Donchianů (P.ens = délky kanálu, exitN = N/2), každý vlastní pozice s 1/počet rizika.
+// Velikost podle volatility (P.vol): riziko × k, k = medián(vol za medDays dní) / vol za look dní, omezeno min–max;
+// vol = směrodatná odchylka denních log. výnosů. Jen uzavřené dny před vstupem. Lab tools/ens-lab.mjs: PF i výnos lepší v obou půlkách historie.
+export const donSubs = P => (P.ens || [P.n]).map(n => ({ ...P, n, exitN: P.ens ? Math.round(n / 2) : P.exitN }));
+export function volPrep(cD, V) {
+  const r = cD.map((x, i) => i ? Math.log(x.close / cD[i - 1].close) : 0), L = V.look;
+  const vol = cD.map((_, i) => { if (i < L + 1) return null; const a = r.slice(i - L + 1, i + 1), m = a.reduce((s, v) => s + v, 0) / L; return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / (L - 1)); });
+  const med = vol.map((v, i) => { if (v == null || i < V.medDays + L) return null; const a = vol.slice(i - V.medDays + 1, i + 1).filter(x => x != null).sort((x, y) => x - y); return a[a.length >> 1]; });
+  return { cD, vol, med };
+}
+// k v čase t (poslední den uzavřený k t); bez dat 1
+export function volK(VP, t, V) {
+  const i = lastClosed(VP.cD, 86400, t);
+  if (i < 0 || VP.vol[i] == null || VP.med[i] == null) return 1;
+  return Math.max(V.min, Math.min(V.max, VP.med[i] / VP.vol[i]));
+}
+// Backtest souboru: každý kanál zvlášť (donBacktest), riziko obchodu = riskPct / počet × k. Kapitál bez složeného úročení (eq = 1 + Σ R × riziko).
+export function ensBacktest(c4, P, opts = {}) {
+  const subs = donSubs(P), VP = P.vol ? volPrep(aggregate(c4, 86400), P.vol) : null, r = P.bt.riskPct / 100 / subs.length, trades = [];
+  let from = null, to = null;
+  for (const S of subs) { const b = donBacktest(c4, S, opts); from = from == null ? b.from : Math.min(from, b.from); to = to == null ? b.to : Math.max(to, b.to);
+    b.trades.forEach(t => { const k = VP ? volK(VP, t.in, P.vol) : 1; trades.push({ ...t, sub: S.n, k, pnl: t.R * k * r, kind: 'N ' + S.n + ' · ' + t.kind }); }); }
+  trades.sort((a, b) => a.out - b.out);
+  let eq = 1, pk = 1, mdd = 0; trades.forEach(t => { eq += t.pnl; pk = Math.max(pk, eq); mdd = Math.max(mdd, (pk - eq) / pk); });
+  return { trades, stats: btStats(trades, eq, mdd, from, to), from, to };
+}
 // @n8n-end
