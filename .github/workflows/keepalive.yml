@@ -1,0 +1,22 @@
+# Pythia – keepalive. GitHub vypne plánované workflow (paper bot) po 60 dnech bez commitu v tomto repu.
+# Commity bota jdou do pythia-data, proto jednou měsíčně zapíše datum do .github/keepalive (commit = aktivita repa).
+name: Pythia keepalive
+on:
+  schedule:
+    - cron: '23 4 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: Commit data
+        run: |
+          date -u +%Y-%m-%dT%H:%MZ > .github/keepalive
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/keepalive
+          git commit -m 'Pythia keepalive' && git push

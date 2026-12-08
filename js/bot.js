@@ -54,10 +54,12 @@ export function botStep(st, m, B, now) {
       if (t.status === 'pending') {
         if (!b.point && b.time < t.createdAt) continue;                 // svíčka začala dřív než příkaz
         if (!(t.L ? b.low <= t.entry : b.high >= t.entry)) continue;
+        // gap: svíčka otevřela už za limitem → plnění na open (lepší cena), riziko se přepočte (stejně jako backtest)
+        if (!b.point && b.open != null && (t.L ? b.open < t.entry : b.open > t.entry)) Object.assign(t, { entry: b.open, risk: t.qty * Math.abs(b.open - t.sl) });
         Object.assign(t, { status: 'open', openedAt: Math.max(b.time, t.createdAt), updatedAt: now * 1000 });
         say('📥 ' + side(t) + ' otevřen limitem za ' + busd(t.entry) + '\nSL ' + busd(t.sl) + ' · cíl 1 ' + btp1(t) + ' · cíl 2 ' + btp2(t));
-        // ve svíčce naplnění jen kontrola SL (pořadí uvnitř svíčky neznáme)
-        if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, bslip(t.sl, !t.L, B), 'stop-loss', b.time); break; }
+        // ve svíčce naplnění jen kontrola SL (pořadí uvnitř svíčky neznáme); gap přes stop = plnění na open
+        if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, bstop(t, b, B), 'stop-loss', b.time); break; }
         continue;
       }
       if (t.L ? b.low <= t.sl : b.high >= t.sl) { close(t, bstop(t, b, B), (t.tp1 == null ? (t.L ? t.sl > t.sl0 : t.sl < t.sl0) : t.tp1Done) ? (t.sl === t.entry ? 'breakeven' : 'trailing stop') : 'stop-loss', b.time); break; }

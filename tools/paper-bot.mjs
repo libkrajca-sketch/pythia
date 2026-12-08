@@ -187,8 +187,11 @@ async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price
   const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
   const kelly = pk ? { pct: BOT.maxRiskPct * s.risk, src: 'hierarchie, riziko ×' + s.risk } : null;
   const note = pk ? '[' + S.short + '] ' + tag + ' · ' + s.kind + ' · riziko ' + (BOT.maxRiskPct * s.risk) + ' %' + (s.trail ? ' · po cíli 1 trailing za EMA' + M.h4.ema[0] : '') : null;
+  const wasPending = new Set(st.trades.filter(t => t.status === 'pending').map(t => t.id));
   const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: S.lo, why, note, mode: 'mtf', trail }, BOT, now);
   if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
+  // čekající limit posunutý na signál této svíčky (nebo naplněný) = signál použit → po výstupu se z něj znovu nevstoupí
+  if (pk && res.st.trades.some(t => wasPending.has(t.id) && (t.status === 'pending' || t.status === 'open'))) res.st.mtfSigT = MT.t;
   Object.assign(res.st.last, { strat: S.id, funding: fundOk, fundSrc, host, mtf: { w: W.label, d: Dd.label || null, rule: MT.rule || null, h4: (MT.h4 && MT.h4.why) || null } });
   log('[' + S.id + '] cena', Math.round(price), '|', tag, '|', MT.rule, '|', s ? (s.L ? 'Long' : 'Short') + ' ' + s.kind : Lb.lo + ' čeká', '| →', res.st.last.why);
   const extra = main && (etfChanged || newsChanged);

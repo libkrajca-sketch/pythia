@@ -103,6 +103,26 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**8. 12. 2026 18:40 – OPRAVY PO KONTROLE (Libor „ano“, nasazeno):**
+- Keepalive: .github/workflows/keepalive.yml – 1. den v měsíci 4:23 UTC commit .github/keepalive → GitHub nevypne paper bota po 60 dnech.
+  Ručně jde spustit Actions → Pythia keepalive → Run workflow.
+- bot.js: limit naplněný v gapu (svíčka otevřela za limitem) se plní na open a riziko se přepočte; SL ve svíčce naplnění bere gap (bstop) – jako backtest.
+  Test: gap přes limit i SL → −0,11 R místo plné ztráty; běžný případ −1,01 R. n8n přegenerováno.
+- paper-bot.mjs: posunutý / naplněný čekající limit označí signál své 4H svíčky jako použitý (mtfSigT) → žádný druhý vstup ze stejného signálu.
+- Deník (pythia-data/obchody.json): 4 skryté čekající limity z 5.–6. 12. zrušeny (status cancelled, reason „zrušeno“, novější updatedAt → přepíše i zařízení).
+- Zbývá na Liborovi: zkontrolovat datum expirace PYTHIA_DATA_TOKEN (GitHub → Settings → Developer settings → Fine-grained tokens).
+**8. 12. 2026 18:00 – KONTROLA (Libor „prověř Pythii“, jen čtení, nic neměněno):**
+- Bot běží: pythia-data má commity průběžně 6.–8. 12. (poslední uložení 8. 12. 12:58 UTC), zprávy denně (6. 12. +0,4 · 7. 12. +0,5 · 8. 12. −0,6),
+  funding z OKX, Binance přes data-api.binance.vision. Syntaxe všech js/tools OK, SW pythia-v31, workflow má concurrency.
+- Obchody: obě strategie 0 (v pořádku): Hierarchie – 1W Medvědí, 1D Extrémní volatilita ↓ (blokuje od 6. 12.); Donchian – 1D medvědí, čeká na close pod 40 833.
+  Cena ~47 700, 1D EMA50 ~65 000. Parametry neměnit (extrémní volatilita je i v backtestu).
+- ETF: etfThrough 4. 12. – zdroj TFTC sám ještě neměl novější data (ne chyba bota).
+- RIZIKA K ŘEŠENÍ: 1) GitHub vypne plánované workflow po 60 dnech bez commitu v repu pythia (commity bota jdou do pythia-data) → cca 4. 2. 2027
+  bot přestane běžet; řešení = keepalive (měsíční commit / workflow) nebo občas commit do pythia. 2) Zkontrolovat expiraci PYTHIA_DATA_TOKEN
+  (fine-grained token má výchozí platnost 30 dní → bot i synchronizace deníku by selhaly). 3) V deníku (obchody.json) 4 skryté čekající limity
+  z 5.–6. 12. (Short 51 137 / 51 075 / 49 700, Long 39 195) – nejspíš testy; při dotyku se naplní a započítají do statistik → zrušit.
+- Drobnosti v kódu (neopraveno): bot.js – po posunu čekajícího limitu se nepřepíše mtfSigT (vzácně možný druhý vstup ze stejného signálu po BE);
+  plnění limitu + SL ve stejné svíčce bere SL bez gapu (bslip místo bstop). paper.json drží starý blok edge z režimu skóre (neškodí).
 **6. 12. 19:10 – LIKVIDITA: skluz + sweep (SW pythia-v31, Libor „ano a ověř to“, výsledky v EDGE_VYSLEDKY.md):**
 - SKLUZ: slipPx / stopPx v analysis.js; tržní vstup a stop o slipPct % hůř, gap přes stop = plnění na open, limit a cíle bez skluzu.
   MTF.bt, DON.bt i BOT.slipPct = 0,05 %. Bot (bot.js) totéž na 15min svíčkách. Ověřeno na datech (GitHub Actions): Hierarchie PF 2,01 → 1,95,
