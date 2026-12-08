@@ -79,3 +79,15 @@ const kk = [...d20].map(t => kAt(t.in, false)); console.log('\nk (vol. target) u
 head('C) Portfolio – hierarchie 1 % + Donchian (stejný kapitál)');
 report('hierarchie + N 20', [...hi, ...d20], 1);
 report('hierarchie + soubor (každý 1/3 %)', [...hi, ...ens.map(t => ({ ...t, w: 1 / 3 }))], 1);
+
+// ---------- D) kontrola implementace ensBacktest (analysis.js) + čísla pro STRATS.expect ----------
+{
+  const { ensBacktest } = await import('../js/analysis.js');
+  const S = STRATS.find(x => x.over && x.over.ens), P = mtfMerge(DON, S.over), B = ensBacktest(c4, P), st = B.stats, R = B.trades.map(t => t.R);
+  const m = R.reduce((a, v) => a + v, 0) / R.length, sd = Math.sqrt(R.reduce((a, v) => a + (v - m) ** 2, 0) / (R.length - 1));
+  const g = R.filter(v => v > 0).reduce((a, v) => a + v, 0), l = -R.filter(v => v <= 0).reduce((a, v) => a + v, 0);
+  const a = ensBacktest(c4, P, { to: cut }).stats, b = ensBacktest(c4, P, { from: cut }).stats;
+  console.log('\n=== D) ensBacktest (' + S.id + ') ===');
+  console.log('obchodů', st.n, '·', st.perYear.toFixed(1), '/rok · úspěšnost', (st.win * 100).toFixed(1) + '% · Ø R', m.toFixed(3), '· sdR', sd.toFixed(2), '· PF (R)', (g / l).toFixed(2),
+    '· výnos/rok', (st.ret / ((B.to - B.from) / 31557600) * 100).toFixed(1) + '% · propad', (st.mdd * 100).toFixed(1) + '% · do 2023 PF', (a.pf || 0).toFixed(2), '· od 2023 PF', (b.pf || 0).toFixed(2));
+}

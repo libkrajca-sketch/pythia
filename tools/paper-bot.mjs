@@ -5,7 +5,7 @@
 //   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
 import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON } from '../js/config.js';
-import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur, donPrepare, donAt, donTrail } from '../js/analysis.js';
+import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur, donPrepare, donAt, donTrail, donSubs, volPrep, volK } from '../js/analysis.js';
 import { computePlan, kellyFrom, enrichLevels } from '../js/plan.js';
 import { botInit, botStep } from '../js/bot.js';
 
@@ -222,6 +222,39 @@ async function runDon(S, P, c4, st, sha, { bars, c1d, price }) {
   if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
 }
 
+// Donchian soubor: každý kanál (P.ens) má vlastní pod-účet (st.subs[N], kapitál cap / počet), riziko 1 % pod-účtu × k podle volatility.
+// Soubor celkem tedy riskuje max. 1 % × k. Jeden soubor S.path, appka pod-účty sloučí.
+async function runDonEns(S, P, c4, st, sha, { bars, c1d, price }) {
+  const subs = donSubs(P), w = subs.length, i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
+  const k = P.vol ? volK(volPrep(c1d, P.vol), now, P.vol) : 1, B0 = { ...BOT, ...(S.bot || {}) };
+  const B = { ...B0, cap: B0.cap / w, maxRiskPct: B0.maxRiskPct * (P.vol ? P.vol.max : 1) };   // strop jen kvůli k > 1, skutečné riziko = maxRiskPct × k
+  if (!st.subs) st = { v: 1, ens: true, cap0: B0.cap, created: now, saved: 0, subs: {} };
+  let changed = false; const msgs = [], why = [];
+  for (const Q of subs) {
+    const ss = st.subs[Q.n] || (st.subs[Q.n] = botInit(B, now));
+    const X = donPrepare(c4, c1d, Q), R = donAt(X, i, Q), s = R.signal;
+    const trail = { long: donTrail(X, i, true, Q), short: donTrail(X, i, false, Q) };
+    let pk = null, wy = null;
+    if (s && ss.mtfSigT === R.t) wy = 'signál z této 4H svíčky už byl použit';
+    else if (s) { if (s.L ? price > s.sl : price < s.sl) pk = { L: s.L, entry: price, sl: s.sl, tp1: null, tp2: null, rr: null, how: 'tržně teď' }; else wy = 'průraz, ale cena už je za stop-lossem'; }
+    else wy = R.why;
+    const tag = 'N ' + Q.n + ' · 1D ' + (R.trend ? R.trend.label : '—') + ' · kanál ' + (R.ch ? Math.round(R.ch.lo) + '–' + Math.round(R.ch.hi) : '—');
+    const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag }, pct = B0.maxRiskPct * k;
+    const kelly = pk ? { pct, src: 'soubor N ' + Q.n + ', riziko ' + pct.toFixed(2) + ' % pod-účtu (k ' + k.toFixed(2) + ')' } : null;
+    const note = pk ? '[' + S.short + ' N ' + Q.n + '] ' + s.kind + ' · SL ' + Q.slAtr + '× ATR · trailing za ' + Q.exitN + ' svíček · k vol. ' + k.toFixed(2).replace('.', ',') : null;
+    const res = botStep(ss, { bars, price, score, pick: pk, kelly, tf: '4h', why: wy, note, mode: 'don', trail }, B, now);
+    if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) { res.st.mtfSigT = R.t; res.st.trades[0].sub = Q.n; }
+    res.st.last.don = { trend: R.trend && R.trend.why, ch: R.ch && R.ch.why, why: R.why };
+    st.subs[Q.n] = res.st; changed = changed || res.changed; msgs.push(...res.msgs.map(m => m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> [' + S.name + ' · N ' + Q.n + '] ')));
+    why.push('N ' + Q.n + ': ' + res.st.last.why);
+    log('[' + S.id + ' N ' + Q.n + '] cena', Math.round(price), '|', tag, '|', R.why, '| →', res.st.last.why);
+  }
+  const L0 = st.subs[subs[0].n].last;
+  st.last = { ...L0, strat: S.id, mode: 'don', k, label: ((L0.label || '').match(/1D [^·]+/) || ['1D —'])[0].trim() + ' · k vol. ' + k.toFixed(2).replace('.', ','), why: why.join(' · '), equity: Object.values(st.subs).reduce((a, x) => a + (x.last ? x.last.equity : x.cap0), 0) };
+  if (changed) { st.saved = now; if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', msgs.length); else { await saveState(st, sha, S.path); log(S.path + ' uložen'); } }
+  if (!DRY) for (const m of msgs) await telegram(m); else msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
+}
+
 async function main() {
   const { st, sha } = await loadState();
   await updateEtf(st);
@@ -246,6 +279,7 @@ async function main() {
     for (const S of STRATS) {
       const main = S.path === SYNC.paperPath;
       try {
+        if (S.type === 'donchian' && S.over && S.over.ens) { const L = env.PYTHIA_DATA_TOKEN ? await ghGet(S.path) : { data: null, sha: null }; await runDonEns(S, mtfMerge(DON, S.over), c4h, L.data || {}, L.sha, { bars, c1d, price }); continue; }
         if (S.type === 'donchian') { const L = await loadState(S.path); await runDon(S, mtfMerge(DON, S.over), c4h, L.st, L.sha, { bars, c1d, price }); continue; }
         const M = mtfMerge(MTF, S.over), D = mtfDur(M), Lb = mtfLbl(M);
         const cLo = S.lo === '4h' ? c4h : await get(S.lo), loaded = main ? { st, sha } : await loadState(S.path);

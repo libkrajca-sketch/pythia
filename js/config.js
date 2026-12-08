@@ -148,7 +148,14 @@ export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6
 // type 'donchian' = jiná logika (DON níže); bez type = hierarchie (MTF + over).
 export const STRATS = [
   { id: 'mtf', name: 'Hierarchie 1W → 1D → 4H', short: '4H', path: 'paper.json', lo: '4h', over: {} },
-  { id: 'don4h', type: 'donchian', name: 'Donchian průraz 4H', short: 'Don', path: 'paper-don.json', lo: '4h', bot: { cooldownH: 0 } }
+  { id: 'don4h', type: 'donchian', name: 'Donchian průraz 4H', short: 'Don', path: 'paper-don.json', lo: '4h', bot: { cooldownH: 0 } },
+  // 8. 12. 2026: Donchian soubor – kanály 20 / 40 / 60 (exit N/2), každý vlastní pozice s 1/3 rizika (celkem max. 1 %), riziko × k podle volatility
+  // (vol = směrodatná odchylka denních výnosů za look dní, k = medián vol za medDays dní / vol, omezeno min–max). Vlastní účet 1 000 $ (3 × 333 $).
+  // Lab tools/ens-lab.mjs (2017–2026, skluz 0,05 %): N 20 samotný 17,8 %/rok PF 1,79 (1,83 / 1,74) · soubor 19,2 % PF 2,02 (2,25 / 1,77) ·
+  // soubor + volatilita 25,6 % PF 2,28 (2,44 / 2,10), propad 4,4 % (bez složeného úročení). Parametry zvolené předem, neladěné.
+  { id: 'donens', type: 'donchian', name: 'Donchian soubor 20/40/60', short: 'Ens', path: 'paper-ens.json', lo: '4h', bot: { cooldownH: 0 },
+    over: { ens: [20, 40, 60], vol: { look: 30, medDays: 365, min: 0.5, max: 1.5 },
+      expect: { win: 0.37, avgR: 0.55, pf: 2.0, perYear: 98, mdd: 0.05, sdR: 2.9, since: '2026-12-08', minN: 20 } } }
   // Vyřazeno 6. 12. 2026 (backtest ≈ nula): { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', path: 'paper-1h.json', lo: '1h', over: { dur: {…, lo: 3600} } }
 ];
 // Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
