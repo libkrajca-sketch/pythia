@@ -3,16 +3,17 @@
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
 (technika, fundament, sentiment), zakreslené silné patterny, důležité úrovně, plán Long/Short
-podle kapitálu a upozornění (v appce + Telegram přes n8n).
+podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythia-data + Telegram).
 
 ## Rozhodnutí
 - Jen BTC/USDT, data Binance (REST + WebSocket), Fear & Greed z alternative.me.
 - Hlavní timeframe D1, navíc 4H a 1W.
 - PWA na GitHub Pages, přidaná na plochu iPhonu. Žádný App Store.
 - Graf: TradingView Lightweight Charts 4.2.0.
-- Analýza = čisté funkce v js/analysis.js, sdílené s n8n (tools/build-n8n.mjs).
+- Analýza = čisté funkce v js/analysis.js, sdílené appkou a papírovým botem (tools/paper-bot.mjs). n8n = archiv (tools/build-n8n.mjs).
+- Zdroj pravdy pro kód = repo libkrajca-sketch/pythia (veřejné). Projekt na claude.ai drží jen STAV, EDGE, README a audit.
 - Plán obchodu = mechanická pravidla (úrovně + ATR), ne investiční doporučení.
-- Upozornění: v appce jen když je otevřená; na pozadí hlídá n8n každých 15 min → Telegram.
+- Upozornění: v appce jen když je otevřená; na pozadí papírový bot na GitHub Actions (cron à 15 min, reálně ~1 h) → Telegram.
 
 ## Hotovo
 - Kostra appky, moduly, manifest, service worker, ikony
