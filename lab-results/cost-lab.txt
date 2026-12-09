@@ -1,0 +1,25 @@
+4H 20394 2017-08-17 – 2026-12-09 · 1H 81512 · funding 7578 sazeb od 2020-01-01, Ø 0.0106 % / 8 h
+
+== Hierarchie 4H ==
+varianta                         obch/r   win     ØR      ΣR     PF  propad | do 2023 ØR / PF | od 2023 ØR / PF
+A dřív (0,04 %, bez fundingu)      16.8  48.7%   0.518    79.8   1.95   10.7% | 0.615 / 2.20 | 0.375 / 1.63
+B maker/taker                      16.8  48.7%   0.527    81.1   1.97   10.6% | 0.623 / 2.22 | 0.385 / 1.65
+C + funding                        16.0  48.3%   0.502    73.8   1.89    8.8% | 0.564 / 2.04 | 0.407 / 1.69
+D + zpoždění vstupu 1 h            15.9  42.5%   0.366    53.5   1.59   19.5% | 0.357 / 1.57 | 0.381 / 1.62
+→ expect (D, od 2023): { win: 0.44, avgR: 0.38, pf: 1.62, perYear: 15.0, mdd: 0.094, sdR: 2.20 } · n 59 · funding Ø 0.035 R/obchod
+
+== Donchian 4H ==
+varianta                         obch/r   win     ØR      ΣR     PF  propad | do 2023 ØR / PF | od 2023 ØR / PF
+A dřív (0,04 %, bez fundingu)      44.1  33.4%   0.398   163.2   1.79   10.4% | 0.387 / 1.83 | 0.413 / 1.74
+B maker/taker                      44.1  33.4%   0.391   160.3   1.77   10.9% | 0.381 / 1.81 | 0.404 / 1.72
+C + funding                        44.1  33.2%   0.368   151.0   1.72   11.0% | 0.352 / 1.74 | 0.390 / 1.69
+D + zpoždění vstupu 1 h            44.1  32.4%   0.360   147.5   1.70   11.2% | 0.326 / 1.68 | 0.406 / 1.72
+→ expect (D, od 2023): { win: 0.29, avgR: 0.41, pf: 1.72, perYear: 43.9, mdd: 0.112, sdR: 2.92 } · n 173 · funding Ø 0.012 R/obchod
+
+== Donchian soubor ==
+varianta                         obch/r   win     ØR      ΣR     PF  propad | do 2023 ØR / PF | od 2023 ØR / PF
+A dřív (0,04 %, bez fundingu)      97.0  32.4%   0.582   525.1   2.02    4.4% | 0.672 / 2.26 | 0.469 / 1.76
+B maker/taker                      97.0  32.4%   0.575   518.6   2.00    4.5% | 0.666 / 2.24 | 0.460 / 1.74
+C + funding                        97.0  31.9%   0.539   486.5   1.92    4.6% | 0.620 / 2.13 | 0.438 / 1.70
+D + zpoždění vstupu 1 h            97.0  31.4%   0.580   523.6   1.99    4.7% | 0.655 / 2.19 | 0.487 / 1.77
+→ expect (D, od 2023): { win: 0.29, avgR: 0.49, pf: 1.77, perYear: 100.5, mdd: 0.093, sdR: 3.44 } · n 396 · funding Ø 0.022 R/obchod
