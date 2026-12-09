@@ -92,7 +92,7 @@ export function analyze(c, opts) {
       const pa = top ? H[a] : L[a], pb = top ? H[b] : L[b]; if (Math.abs(pb - pa) / pa > 0.02) continue;
       const neck = top ? mn(L.slice(a, b + 1)) : mx(H.slice(a, b + 1)), depth = Math.abs(pa - neck) / pa;
       if (depth < P.neck) continue;
-      for (let j = b + 1; j <= Math.min(b + 30, last); j++) {
+      for (let j = b + k; j <= Math.min(b + 30, last); j++) {   // pivot b je potvrzený až po k svíčkách → break dřív by byl pohled do budoucnosti
         if (top ? C[j] < neck : C[j] > neck) {
           used.add(a); used.add(b);
           const nm = top ? 'Dvojitý vrchol' : 'Dvojité dno', strong = volOk(j) || depth > P.neck * 1.6;
@@ -126,7 +126,7 @@ export function analyze(c, opts) {
     else if (su < 0 && sd < 0) { type = 'Klesající klín'; bias = 1; }
     else continue;
     let j = -1, dir = 0;
-    for (let q = en + 1; q <= Math.min(en + 25, last); q++) {
+    for (let q = en + k; q <= Math.min(en + 25, last); q++) {   // pivoty hran jsou potvrzené až po k svíčkách
       if (U.at(q) <= D.at(q)) break;
       if (C[q] > U.at(q) * 1.003) { j = q; dir = 1; break; }
       if (C[q] < D.at(q) * 0.997) { j = q; dir = -1; break; }
@@ -520,6 +520,29 @@ export function mtfAt(X, i, M) {
 export const slipPx = (px, buy, pct) => px * (1 + (buy ? 1 : -1) * (pct || 0) / 100);
 export const stopPx = (b, sl, L, pct) => slipPx(L ? Math.min(sl, b.open) : Math.max(sl, b.open), !L, pct);
 
+// Náklady (COST v config.js): poplatek jako zlomek – maker = limitní příkaz (vstup limitem, cíl), taker = tržní vstup, stop, výstup časem.
+// Bez C (starší volání) 0,04 % obě strany.
+export const feeOf = (C, maker) => (C ? (maker ? C.maker : C.taker) : 0.04) / 100;
+// Funding: index 8h sazeb podle vypořádání (à 8 h od 0:00 UTC). F = [{ t, r }] (Binance / OKX).
+export function fundIdx(F) { const m = new Map(); (F || []).forEach(x => m.set(Math.round(x.t / 28800), x.r)); return m; }
+// Funding zaplacený za držení pozice od t0 do t1 (s): Σ sazba × hodnota pozice ve vypořádáních v (t0, t1]; Long platí kladnou sazbu, Short ji dostává.
+// Kladný výsledek = náklad. Chybějící sazba = C.fundDefault. FM = fundIdx(…).
+export function fundCost(FM, t0, t1, L, notional, C) {
+  if (!C || !C.fund || !(t1 > t0)) return 0;
+  let s = 0;
+  for (let k = Math.floor(t0 / 28800) + 1; k * 28800 <= t1; k++) s += FM && FM.has(k) ? FM.get(k) : C.fundDefault;
+  return (L ? 1 : -1) * s * notional;
+}
+// Zpoždění vstupu (opts.delay = { bars: svíčky nižšího TF, sec }): část svíčky od t0 + sec do t1 složená z nižších svíček.
+// Simuluje bota, který se dozví o signálu až se zpožděním (GitHub cron ~1 h). null = v okně nic není.
+function subBar(D, t0, t1) {
+  const B = D.bars; let lo = 0, hi = B.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (B[m].time < t0 + D.sec) lo = m + 1; else hi = m; }
+  let o = null;
+  for (let j = lo; j < B.length && B[j].time < t1; j++) { const x = B[j]; if (!o) o = { time: x.time, open: x.open, high: x.high, low: x.low, close: x.close }; else { o.high = Math.max(o.high, x.high); o.low = Math.min(o.low, x.low); o.close = x.close; } }
+  return o;
+}
+
 // Trailing stop po cíli 1: 4H EMA[0] ∓ trailAtr × ATR na uzavřené svíčce i (null = vypnuto / málo dat)
 export function mtfTrail(X, i, L, M) {
   const k = M.exit && M.exit.trailAtr, e = X.h4.ef[i], a = X.h4.atr[i];
@@ -529,16 +552,18 @@ export function mtfTrail(X, i, L, M) {
 
 // Backtest hierarchie na historii 4H (1D a 1W se složí ze 4H). Vstup na open další 4H svíčky, max 1 pozice,
 // riziko = MTF.bt.riskPct × násobek, část na cíli 1 + SL na vstup, zbytek trailingem za EMA20 (MTF.exit) nebo na cíli 2 / časový limit.
-// Při zásahu SL i cíle v jedné svíčce se počítá SL. Vrací obchody a statistiky (v R i v kapitálu).
+// Při zásahu SL i cíle v jedné svíčce se počítá SL. Náklady: maker/taker podle typu příkazu + funding (M.bt.cost, opts.fund = historie fundingu).
+// opts.delay = { bars, sec } – vstup až se zpožděním (viz subBar). Vrací obchody a statistiky (v R i v kapitálu).
 export function mtfBacktest(c4, M, opts = {}) {
   const D = mtfDur(M), X = mtfPrepare(c4, aggregate(c4, D.mid), aggregate(c4, D.hi), M, opts.fund), T = M.bt, trades = [];
   let eq = 1, peak = 1, mdd = 0, pos = null, cool = -1;
-  const fee = T.feePct / 100, slip = opts.slipPct ?? T.slipPct ?? 0, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
-  const end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
+  const C = T.cost, FM = fundIdx(opts.fund), slip = opts.slipPct ?? T.slipPct ?? 0, start = Math.max(300, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0);
+  const end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1, dLo = mtfDur(M).lo;
   const closeAt = (price, k, why) => {
-    const p = pos, part = (p.parts || 0), rest = 1 - part;
-    let pnl = (p.L ? price - p.entry : p.entry - price) * p.qty * rest - fee * (p.entry + price) * p.qty * rest + (p.pp || 0);
-    p.exit = price; p.out = c4[k].time; p.why = why; p.pnl = pnl; p.R = pnl / p.riskAmt; p.bars = k - p.k;
+    const p = pos, part = (p.parts || 0), rest = 1 - part, q = p.qty * rest, out = c4[k].time + dLo / 2;   // výstup ~ uprostřed svíčky
+    const fund = fundCost(FM, p.in, out, p.L, q * p.entry, C);
+    let pnl = (p.L ? price - p.entry : p.entry - price) * q - (p.entry * p.fin + price * feeOf(C, why === 'TP2')) * q - fund + (p.pp || 0);
+    p.fund = (p.fund || 0) + fund; p.exit = price; p.out = c4[k].time; p.why = why; p.pnl = pnl; p.R = pnl / p.riskAmt; p.bars = k - p.k;
     eq += pnl; peak = Math.max(peak, eq); mdd = Math.max(mdd, 1 - eq / peak); trades.push(p); pos = null;
     if (why === 'SL') cool = k + T.coolBars;
   };
@@ -549,7 +574,8 @@ export function mtfBacktest(c4, M, opts = {}) {
       if (p.L ? b.low <= p.sl : b.high >= p.sl) { closeAt(stopPx(b, p.sl, p.L, slip), i, !p.parts ? 'SL' : p.sl === p.entry ? 'BE' : 'trailing'); continue; }
       else {
         if (!p.parts && (p.L ? b.high >= p.tp1 : b.low <= p.tp1)) {
-          const q = p.qty * T.partial; p.pp = (p.L ? p.tp1 - p.entry : p.entry - p.tp1) * q - fee * (p.entry + p.tp1) * q; p.parts = T.partial; p.sl = p.entry;
+          const q = p.qty * T.partial, f1 = fundCost(FM, p.in, b.time + dLo / 2, p.L, q * p.entry, C);
+          p.pp = (p.L ? p.tp1 - p.entry : p.entry - p.tp1) * q - (p.entry * p.fin + p.tp1 * feeOf(C, true)) * q - f1; p.fund = f1; p.parts = T.partial; p.sl = p.entry;
         }
         const tl = p.parts ? mtfTrail(X, i, p.L, M) : null;
         if (tl != null && (p.L ? tl > p.sl : tl < p.sl)) p.sl = tl;               // po uzavření svíčky – platí od další
@@ -561,16 +587,18 @@ export function mtfBacktest(c4, M, opts = {}) {
     if (pos || i < cool) continue;
     const r = mtfAt(X, i, M), s = r.signal;
     if (!s) continue;
-    const nx = c4[i + 1];
+    const nx0 = c4[i + 1], nx = opts.delay ? subBar(opts.delay, nx0.time, nx0.time + dLo) : nx0;   // se zpožděním jen zbytek svíčky
+    if (!nx) continue;
     if (s.how === 'limit' && !(s.L ? nx.low <= s.entry : nx.high >= s.entry)) continue;   // limit se nenaplnil
     const entry = s.how === 'limit' ? (s.L ? Math.min(nx.open, s.entry) : Math.max(nx.open, s.entry)) : slipPx(nx.open, s.L, slip), dd = Math.abs(entry - s.sl);
     if (s.L ? entry <= s.sl : entry >= s.sl) continue;
     const riskAmt = eq * T.riskPct / 100 * s.risk, qty = Math.min(riskAmt / dd, eq * T.maxLev / entry);
     const shift = s.how === 'limit' || s.kind.startsWith('Návrat od') ? 0 : entry - s.entry;
-    pos = { k: i + 1, in: nx.time, L: s.L, strat: s.strat, kind: s.kind, wDir: r.w.dir, risk: s.risk, entry, sl: s.sl, tp1: s.tp1 + shift, tp2: s.tp2 == null ? null : s.tp2 + shift, qty, riskAmt: qty * dd };
+    pos = { k: i + 1, in: nx.time, L: s.L, strat: s.strat, kind: s.kind, wDir: r.w.dir, risk: s.risk, entry, sl: s.sl, tp1: s.tp1 + shift, tp2: s.tp2 == null ? null : s.tp2 + shift, qty, riskAmt: qty * dd,
+      fin: feeOf(C, s.how === 'limit') };
     if (s.L ? pos.tp1 <= entry : pos.tp1 >= entry) { pos = null; continue; }
-    i++; // vstup na open i+1 → tuto svíčku vyhodnotit hned
-    const b2 = c4[i], p = pos;
+    i++; // vstup na open i+1 → tuto svíčku vyhodnotit hned (se zpožděním jen její zbytek)
+    const b2 = nx, p = pos;
     if (p.L ? b2.low <= p.sl : b2.high >= p.sl) closeAt(stopPx(b2, p.sl, p.L, slip), i, 'SL');
   }
   if (pos) closeAt(c4[last].close, last, 'konec');
@@ -614,12 +642,14 @@ export function donTrail(X, i, L, P) {
   return L ? Math.min(...s.map(x => x.low)) : Math.max(...s.map(x => x.high));
 }
 // Backtest Donchian na 4H historii (1D se složí ze 4H). Vstup na open další svíčky, SL má přednost, riziko P.bt.riskPct z kapitálu.
+// Vstup i výstup tržně (taker) + funding (P.bt.cost, opts.fund). opts.delay = vstup se zpožděním (viz subBar).
 export function donBacktest(c4, P, opts = {}) {
-  const X = donPrepare(c4, aggregate(c4, 86400), P), T = P.bt, fee = T.feePct / 100, slip = opts.slipPct ?? T.slipPct ?? 0, trades = [];
+  const X = donPrepare(c4, aggregate(c4, 86400), P), T = P.bt, C = T.cost, FM = fundIdx(opts.fund), tk = feeOf(C, false), slip = opts.slipPct ?? T.slipPct ?? 0, trades = [];
   let eq = 1, peak = 1, mdd = 0, pos = null;
   const start = Math.max(P.n + 2, opts.from ? c4.findIndex(x => x.time >= opts.from) : 0), end = opts.to ? c4.findIndex(x => x.time >= opts.to) : -1, last = end > 0 ? end : c4.length - 1;
-  const closeAt = (price, k, why) => { const p = pos, pnl = (p.L ? price - p.entry : p.entry - price) * p.qty - fee * (p.entry + price) * p.qty;
-    Object.assign(p, { exit: price, out: c4[k].time, why, pnl, R: pnl / p.riskAmt }); eq += pnl; peak = Math.max(peak, eq); mdd = Math.max(mdd, 1 - eq / peak); trades.push(p); pos = null; };
+  const closeAt = (price, k, why) => { const p = pos, fund = fundCost(FM, p.in, c4[k].time + 7200, p.L, p.qty * p.entry, C),
+      pnl = (p.L ? price - p.entry : p.entry - price) * p.qty - tk * (p.entry + price) * p.qty - fund;
+    Object.assign(p, { exit: price, out: c4[k].time, why, pnl, fund, R: pnl / p.riskAmt }); eq += pnl; peak = Math.max(peak, eq); mdd = Math.max(mdd, 1 - eq / peak); trades.push(p); pos = null; };
   for (let i = start; i < last; i++) {
     const b = c4[i];
     if (pos) {
@@ -628,10 +658,11 @@ export function donBacktest(c4, P, opts = {}) {
       continue;
     }
     const s = donAt(X, i, P).signal; if (!s) continue;
-    const e = slipPx(c4[i + 1].open, s.L, slip), dd = Math.abs(e - s.sl); if (s.L ? e <= s.sl : e >= s.sl) continue;
+    const nx = opts.delay ? subBar(opts.delay, c4[i + 1].time, c4[i + 1].time + 14400) : c4[i + 1]; if (!nx) continue;
+    const e = slipPx(nx.open, s.L, slip), dd = Math.abs(e - s.sl); if (s.L ? e <= s.sl : e >= s.sl) continue;
     const riskAmt = eq * T.riskPct / 100, qty = Math.min(riskAmt / dd, eq * T.maxLev / e);
-    pos = { k: i + 1, in: c4[i + 1].time, L: s.L, strat: 'donchian', kind: s.kind, entry: e, sl: s.sl, sl0: s.sl, qty, riskAmt: qty * dd }; i++;
-    const b2 = c4[i]; if (pos.L ? b2.low <= pos.sl : b2.high >= pos.sl) closeAt(stopPx(b2, pos.sl, pos.L, slip), i, 'SL');
+    pos = { k: i + 1, in: nx.time, L: s.L, strat: 'donchian', kind: s.kind, entry: e, sl: s.sl, sl0: s.sl, qty, riskAmt: qty * dd }; i++;
+    const b2 = nx; if (pos.L ? b2.low <= pos.sl : b2.high >= pos.sl) closeAt(stopPx(b2, pos.sl, pos.L, slip), i, 'SL');
   }
   if (pos) closeAt(c4[last].close, last, 'konec');
   return { trades, stats: btStats(trades, eq, mdd, c4[start].time, c4[last].time), from: c4[start].time, to: c4[last].time };

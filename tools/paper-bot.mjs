@@ -132,7 +132,9 @@ async function rss(url) {
   const x = await r.text(), src = new URL(url).hostname.replace(/^www\./, '');
   return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(m => {
     const g = tag => { const k = m[0].match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>')); return k ? unx(k[1]) : ''; };
-    return { title: g('title'), link: g('link'), t: Math.floor(Date.parse(g('pubDate')) / 1000) || 0, src };
+    const link = g('link');
+    // odkaz jen http(s) – appka ho zobrazuje jako <a href>
+    return { title: g('title'), link: /^https?:\/\//i.test(link) ? link : '', t: Math.floor(Date.parse(g('pubDate')) / 1000) || 0, src };
   }).filter(i => i.title);
 }
 let newsChanged = false;
@@ -188,7 +190,7 @@ async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price
   const kelly = pk ? { pct: BOT.maxRiskPct * s.risk, src: 'hierarchie, riziko ×' + s.risk } : null;
   const note = pk ? '[' + S.short + '] ' + tag + ' · ' + s.kind + ' · riziko ' + (BOT.maxRiskPct * s.risk) + ' %' + (s.trail ? ' · po cíli 1 trailing za EMA' + M.h4.ema[0] : '') : null;
   const wasPending = new Set(st.trades.filter(t => t.status === 'pending').map(t => t.id));
-  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: S.lo, why, note, mode: 'mtf', trail }, BOT, now);
+  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: S.lo, why, note, mode: 'mtf', trail, fund }, { ...BOT, ...(S.bot || {}) }, now);
   if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = MT.t;
   // čekající limit posunutý na signál této svíčky (nebo naplněný) = signál použit → po výstupu se z něj znovu nevstoupí
   if (pk && res.st.trades.some(t => wasPending.has(t.id) && (t.status === 'pending' || t.status === 'open'))) res.st.mtfSigT = MT.t;
@@ -201,7 +203,7 @@ async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price
 }
 
 // Donchian průraz 4H: signál na poslední uzavřené 4H svíčce, vstup tržně, bez cíle – jen trailing za kanál DON.exitN
-async function runDon(S, P, c4, st, sha, { bars, c1d, price }) {
+async function runDon(S, P, c4, st, sha, { bars, c1d, price, fund }) {
   const i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
   const X = donPrepare(c4, c1d, P), R = donAt(X, i, P), s = R.signal;
   const trail = { long: donTrail(X, i, true, P), short: donTrail(X, i, false, P) };
@@ -213,7 +215,7 @@ async function runDon(S, P, c4, st, sha, { bars, c1d, price }) {
   const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag };
   const kelly = pk ? { pct: BOT.maxRiskPct, src: 'Donchian, riziko 1 %' } : null;
   const note = pk ? '[' + S.short + '] ' + s.kind + ' · SL ' + P.slAtr + '× ATR · bez cíle, trailing za ' + P.exitN + ' svíček' : null;
-  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: '4h', why, note, mode: 'don', trail }, { ...BOT, ...(S.bot || {}) }, now);
+  const res = botStep(st, { bars, price, score, pick: pk, kelly, tf: '4h', why, note, mode: 'don', trail, fund }, { ...BOT, ...(S.bot || {}) }, now);
   if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) res.st.mtfSigT = R.t;
   Object.assign(res.st.last, { strat: S.id, don: { trend: R.trend && R.trend.why, ch: R.ch && R.ch.why, why: R.why } });
   log('[' + S.id + '] cena', Math.round(price), '|', tag, '|', R.why, '| →', res.st.last.why);
@@ -224,7 +226,7 @@ async function runDon(S, P, c4, st, sha, { bars, c1d, price }) {
 
 // Donchian soubor: každý kanál (P.ens) má vlastní pod-účet (st.subs[N], kapitál cap / počet), riziko 1 % pod-účtu × k podle volatility.
 // Soubor celkem tedy riskuje max. 1 % × k. Jeden soubor S.path, appka pod-účty sloučí.
-async function runDonEns(S, P, c4, st, sha, { bars, c1d, price }) {
+async function runDonEns(S, P, c4, st, sha, { bars, c1d, price, fund }) {
   const subs = donSubs(P), w = subs.length, i = c4[c4.length - 1].time + 14400 <= now ? c4.length - 1 : c4.length - 2;
   const k = P.vol ? volK(volPrep(c1d, P.vol), now, P.vol) : 1, B0 = { ...BOT, ...(S.bot || {}) };
   const B = { ...B0, cap: B0.cap / w, maxRiskPct: B0.maxRiskPct * (P.vol ? P.vol.max : 1) };   // strop jen kvůli k > 1, skutečné riziko = maxRiskPct × k
@@ -242,7 +244,7 @@ async function runDonEns(S, P, c4, st, sha, { bars, c1d, price }) {
     const score = { score: tag, bias: pk ? (pk.L ? 1 : -1) : 0, label: tag }, pct = B0.maxRiskPct * k;
     const kelly = pk ? { pct, src: 'soubor N ' + Q.n + ', riziko ' + pct.toFixed(2) + ' % pod-účtu (k ' + k.toFixed(2) + ')' } : null;
     const note = pk ? '[' + S.short + ' N ' + Q.n + '] ' + s.kind + ' · SL ' + Q.slAtr + '× ATR · trailing za ' + Q.exitN + ' svíček · k vol. ' + k.toFixed(2).replace('.', ',') : null;
-    const res = botStep(ss, { bars, price, score, pick: pk, kelly, tf: '4h', why: wy, note, mode: 'don', trail }, B, now);
+    const res = botStep(ss, { bars, price, score, pick: pk, kelly, tf: '4h', why: wy, note, mode: 'don', trail, fund }, B, now);
     if (pk && res.st.trades[0] && res.st.trades[0].createdAt === now) { res.st.mtfSigT = R.t; res.st.trades[0].sub = Q.n; }
     res.st.last.don = { trend: R.trend && R.trend.why, ch: R.ch && R.ch.why, why: R.why };
     st.subs[Q.n] = res.st; changed = changed || res.changed; msgs.push(...res.msgs.map(m => m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> [' + S.name + ' · N ' + Q.n + '] ')));
@@ -266,6 +268,27 @@ async function main() {
   let fund = [], fundOk = true;
   try { fund = await funding(); } catch (e) { fundOk = false; log('funding nedostupný:', e.message); }
   const price = bars[bars.length - 1].close, fg = fgj && fgj.data && fgj.data[0] ? +fgj.data[0].value : null;
+
+  // ---- režim 'mtf': všechny strategie ze STRATS, každá s vlastním papírovým účtem (soubor S.path v pythia-data) ----
+  // Chyba jedné strategie nezastaví ostatní; běh se označí jako chybný až na konci (Telegram + červený běh v Actions).
+  if (BOT.mode === 'mtf') {
+    if (st.edge) delete st.edge;   // blok edge patří jen režimu skóre
+    const errs = [];
+    for (const S of STRATS) {
+      const main = S.path === SYNC.paperPath;
+      try {
+        if (S.type === 'donchian' && S.over && S.over.ens) { const L = env.PYTHIA_DATA_TOKEN ? await ghGet(S.path) : { data: null, sha: null }; await runDonEns(S, mtfMerge(DON, S.over), c4h, L.data || {}, L.sha, { bars, c1d, price, fund }); continue; }
+        if (S.type === 'donchian') { const L = await loadState(S.path); await runDon(S, mtfMerge(DON, S.over), c4h, L.st, L.sha, { bars, c1d, price, fund }); continue; }
+        const M = mtfMerge(MTF, S.over), D = mtfDur(M), Lb = mtfLbl(M);
+        const cLo = S.lo === '4h' ? c4h : await get(S.lo), loaded = main ? { st, sha } : await loadState(S.path);
+        await runStrat(S, M, D, Lb, cLo, loaded.st, loaded.sha, main, { bars, c1d, c1w, price, fund, fundOk });
+      } catch (e) { log('Strategie ' + S.id + ' selhala:', e.message); errs.push(S.id + ': ' + e.message); }
+    }
+    if (errs.length) throw new Error(errs.join(' · '));
+    return;
+  }
+
+  // ---- režim 'score' (v1): Pythia skóre + plán 1D + Kelly ----
   const derEv = derivEvents({ fund }, DERIV);
   const A1d = analyze(c1d, { par: PAR['1d'], dur: DUR['1d'], ext: derEv });
   const A4h = analyze(c4h, { par: PAR['4h'], dur: DUR['4h'], ext: [] });
@@ -273,21 +296,6 @@ async function main() {
   enrichLevels(A1d, c1d, A1w.levels.map(l => ({ ...l, src: '1W' })), c1d[c1d.length - 1].close, LEVELS.roundStep);
   const PS = pythiaScore({ '4h': { A: A4h, c: c4h }, '1d': { A: A1d, c: c1d }, '1w': { A: A1w, c: c1w } }, fg, SCORE);
   const pick = computePlan(A1d, c1d, BOT.cap, 1, PS.bias).pick;
-
-  // ---- režim 'mtf': všechny strategie ze STRATS, každá s vlastním papírovým účtem (soubor S.path v pythia-data) ----
-  if (BOT.mode === 'mtf') {
-    for (const S of STRATS) {
-      const main = S.path === SYNC.paperPath;
-      try {
-        if (S.type === 'donchian' && S.over && S.over.ens) { const L = env.PYTHIA_DATA_TOKEN ? await ghGet(S.path) : { data: null, sha: null }; await runDonEns(S, mtfMerge(DON, S.over), c4h, L.data || {}, L.sha, { bars, c1d, price }); continue; }
-        if (S.type === 'donchian') { const L = await loadState(S.path); await runDon(S, mtfMerge(DON, S.over), c4h, L.st, L.sha, { bars, c1d, price }); continue; }
-        const M = mtfMerge(MTF, S.over), D = mtfDur(M), Lb = mtfLbl(M);
-        const cLo = S.lo === '4h' ? c4h : await get(S.lo), loaded = main ? { st, sha } : await loadState(S.path);
-        await runStrat(S, M, D, Lb, cLo, loaded.st, loaded.sha, main, { bars, c1d, c1w, price, fund, fundOk });
-      } catch (e) { log('Strategie ' + S.id + ' selhala:', e.message); if (main) throw e; }
-    }
-    return;
-  }
 
   // edge 1D na celé historii – jednou denně, uloží se do stavu (pro Kellyho)
   let edgeNew = false;
@@ -311,7 +319,7 @@ async function main() {
   const groups = PS.parts.filter(p => p.text.endsWith('(1D)')).map(p => p.text.slice(0, -5));
   const done = st.trades.filter(t => t.status === 'closed' && t.r != null);
   const kelly = pick ? kellyFrom(done, groups, st.edge && st.edge.rows, pick, KELLY, EDGE.minN, EDGE.mainH) : null;
-  const res = botStep(st, { bars, price, score: PS, pick, kelly, tf: BOT.tf }, BOT, now);
+  const res = botStep(st, { bars, price, score: PS, pick, kelly, tf: BOT.tf, fund }, BOT, now);
   res.st.last.funding = fundOk; res.st.last.fundSrc = fundSrc;
   res.st.last.host = host;
   log('cena', Math.round(price), '| skóre', PS.score, PS.label, '| plán', pick ? (pick.L ? 'Long' : 'Short') + ' R:R ' + pick.rr.toFixed(2) : '—',

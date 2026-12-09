@@ -52,7 +52,7 @@ export const UI = { priceColor: 'change', tabs: ['graf', 'signaly', 'obchod', 'b
 
 // Deník obchodů: target = na kterém cíli se obchod uzavře ('tp1' | 'tp2'), feePct = poplatek za stranu v %,
 // partialPct = kolik % pozice zavře tlačítko „Zavřít část“
-export const TRADES = { target: 'tp1', feePct: 0.04, partialPct: 50 };
+export const TRADES = { target: 'tp1', feePct: 0.05, partialPct: 50 };   // 0,05 % = taker Binance USDⓈ-M (konzervativně, ruční obchody bývají tržní)
 
 // Synchronizace deníku obchodů přes soukromý GitHub repozitář (iPhone ↔ PC ↔ složka Dokumenty\pythia-data)
 export const SYNC = { owner: 'libkrajca-sketch', repo: 'pythia-data', path: 'obchody.json', paperPath: 'paper.json', branch: 'main', pullEverySec: 60 };
@@ -81,15 +81,21 @@ export const KELLY = { fraction: 0.25, maxPct: 3, minTrades: 10, shrinkN: 20 };
 // fundDays = kolik dní historie fundingu stáhnout (pro graf a edge)
 export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh: 2.5, lsLow: 0.8, fundDays: 1500 };
 
+// Náklady obchodu – Binance USDⓈ-M futures, běžný uživatel (ověřeno 9. 12. 2026): maker 0,02 %, taker 0,05 % z hodnoty pozice.
+// maker = limitní příkaz (vstup limitem, cíl limitem), taker = tržní vstup, stop (stop-market), výstup časem / ručně.
+// fund = funding při držení pozice: v každém vypořádání (0 / 8 / 16 UTC) Long platí 8h sazbu × hodnota pozice, Short ji dostává (záporná sazba naopak).
+// fundDefault = 8h sazba, když data chybí (Binance má historii od 9/2019; 0,01 % = základní úrok Binance).
+export const COST = { maker: 0.02, taker: 0.05, fund: true, fundDefault: 0.0001 };
+
 // Papírový bot (běží na GitHub Actions každých 15 min – tools/paper-bot.mjs, případně v n8n, stav v pythia-data/paper.json, appka ho jen zobrazuje).
 // enabled = kill-switch (false → nové vstupy stop, čekající příkazy se zruší), cap = počáteční papírový kapitál v USD, tf = timeframe plánu,
 // maxRiskPct = strop rizika na obchod (Kelly ¼ ho nepřekročí), maxLev = max. hodnota pozice / kapitál, maxOpen = max. současných pozic,
 // partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,
-// dayLossPct / weekLossPct = limit ztráty za 24 h / 7 dní (z počátečního kapitálu), maxDDPct = propad kapitálu, kdy se bot zastaví úplně,
+// dayLossPct / weekLossPct = limit ztráty za 24 h / 7 dní (z počátečního kapitálu; 0 = vypnuto), maxDDPct = ztráta proti počátečnímu kapitálu, kdy se bot zastaví úplně (kill-switch),
 // mode = 'mtf' (hierarchie 1W → 1D → 4H, riziko = maxRiskPct × MTF.risk, bez Kellyho) nebo 'score' (Pythia skóre + plán 1D + Kelly ¼, verze v1),
-// heartbeatH = jak často uložit stav i bez změny, feePct = poplatek za stranu v %, slipPct = skluz v % na tržní vstup a stop (gap přes stop = open), maxHistory / maxLog = kolik obchodů / záznamů držet
+// heartbeatH = jak často uložit stav i bez změny, cost = poplatky maker/taker + funding (COST), slipPct = skluz v % na tržní vstup a stop (gap přes stop = open), maxHistory / maxLog = kolik obchodů / záznamů držet
 export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct: 1, maxLev: 3, maxOpen: 1, partialPct: 50, cooldownH: 24,
-  dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, feePct: 0.04, slipPct: 0.05, maxHistory: 500, maxLog: 200 };
+  dayLossPct: 2, weekLossPct: 5, maxDDPct: 20, heartbeatH: 4, cost: COST, slipPct: 0.05, maxHistory: 500, maxLog: 200 };
 
 // Hierarchie timeframů 1W → 1D → 4H (mtfAt / mtfBacktest v analysis.js).
 // w: týdenní režim – close vs. EMA[0] a EMA[0] vs. EMA[1] → Býčí / Medvědí / Neutrální (povolený směr).
@@ -113,7 +119,7 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 //    Bez dat fundingu (bot: Binance i OKX nedostupné) se filtr neuplatní.
 // exit: po cíli 1 se SL posouvá za 4H EMA[0] − trailAtr × ATR (jen ve směru zisku); tp2 = false → žádný pevný cíl 2, zbytek jede trailingem
 //    (backtest 2018–2026: +45 R místo +16 R, stabilní pro trailAtr 0,25–1). trailAtr = 0 → vypnuto, cíl 2 = tpR[1].
-// bt: backtest – riskPct = riziko na obchod při násobku 1, slipPct = skluz v % na tržní vstup a stop (limit a cíle bez skluzu), partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
+// bt: backtest – riskPct = riziko na obchod při násobku 1, cost = poplatky maker/taker + funding (COST), slipPct = skluz v % na tržní vstup a stop (limit a cíle bez skluzu), partial = podíl na cíli 1, maxBars = časový limit (4H svíčky, 0 = bez limitu), coolBars = pauza po SL.
 export const MTF = {
   sides: 'both',
   w: { ema: [20, 50] },
@@ -128,7 +134,7 @@ export const MTF = {
   // sdR = směrodatná odchylka R jednoho obchodu (pro pásmo „ještě v normě“ = průměr ± 2 · sdR / √n), since = od kdy bot jede podle hierarchie
   // 6. 12. 2026 přepočteno se skluzem 0,05 % (tools/liq-lab.mjs): bez skluzu PF 2,01 / Ø +0,54 R → se skluzem PF 1,95 / Ø +0,52 R
   expect: { win: 0.49, avgR: 0.52, pf: 1.95, perYear: 16.8, mdd: 0.11, sdR: 2.31, since: '2026-12-06', minN: 10 },
-  bt: { riskPct: 1, feePct: 0.04, slipPct: 0.05, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
+  bt: { riskPct: 1, cost: COST, slipPct: 0.05, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
 // ETF toky (US spot Bitcoin ETF). Zdroj: The Commoner Bitcoin ETF Tracker by TFTC (tftc.io/bitcoin-etf-flows), CC BY 4.0 – nutno uvádět.
@@ -145,15 +151,16 @@ export const NEWS = { path: 'zpravy.json', model: 'claude-haiku-5-5', hourUTC: 6
   feeds: ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'https://cointelegraph.com/rss', 'https://bitcoinmagazine.com/feed'] };
 
 // Strategie (každá má vlastní papírový účet v pythia-data → porovnání v kartě Bot). over = změny proti MTF (hloubkové sloučení).
-// type 'donchian' = jiná logika (DON níže); bez type = hierarchie (MTF + over).
+// type 'donchian' = jiná logika (DON níže); bez type = hierarchie (MTF + over). bot = změny proti BOT pro papírový účet strategie
+// (9. 12. 2026: Donchian bez denního / týdenního limitu ztráty – backtest je nemá a série 10+ ztrát je u něj normální; kill-switch maxDDPct platí dál).
 export const STRATS = [
   { id: 'mtf', name: 'Hierarchie 1W → 1D → 4H', short: '4H', path: 'paper.json', lo: '4h', over: {} },
-  { id: 'don4h', type: 'donchian', name: 'Donchian průraz 4H', short: 'Don', path: 'paper-don.json', lo: '4h', bot: { cooldownH: 0 } },
+  { id: 'don4h', type: 'donchian', name: 'Donchian průraz 4H', short: 'Don', path: 'paper-don.json', lo: '4h', bot: { cooldownH: 0, dayLossPct: 0, weekLossPct: 0 } },
   // 8. 12. 2026: Donchian soubor – kanály 20 / 40 / 60 (exit N/2), každý vlastní pozice s 1/3 rizika (celkem max. 1 %), riziko × k podle volatility
   // (vol = směrodatná odchylka denních výnosů za look dní, k = medián vol za medDays dní / vol, omezeno min–max). Vlastní účet 1 000 $ (3 × 333 $).
   // Lab tools/ens-lab.mjs (2017–2026, skluz 0,05 %): N 20 samotný 17,8 %/rok PF 1,79 (1,83 / 1,74) · soubor 19,2 % PF 2,02 (2,25 / 1,77) ·
   // soubor + volatilita 25,6 % PF 2,28 (2,44 / 2,10), propad 4,4 % (bez složeného úročení). Parametry zvolené předem, neladěné.
-  { id: 'donens', type: 'donchian', name: 'Donchian soubor 20/40/60', short: 'Ens', path: 'paper-ens.json', lo: '4h', bot: { cooldownH: 0 },
+  { id: 'donens', type: 'donchian', name: 'Donchian soubor 20/40/60', short: 'Ens', path: 'paper-ens.json', lo: '4h', bot: { cooldownH: 0, dayLossPct: 0, weekLossPct: 0 },
     over: { ens: [20, 40, 60], vol: { look: 30, medDays: 365, min: 0.5, max: 1.5 },
       expect: { win: 0.32, avgR: 0.58, pf: 2.02, perYear: 97, mdd: 0.044, sdR: 3.59, since: '2026-12-08', minN: 20 } } }
   // Vyřazeno 6. 12. 2026 (backtest ≈ nula): { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', path: 'paper-1h.json', lo: '1h', over: { dur: {…, lo: 3600} } }
@@ -161,7 +168,7 @@ export const STRATS = [
 // Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
 // slAtr = počáteční SL v ATR, dEma = 1D filtr trendu. Backtest 2017–2026 (n 20): 44,6 obchodů/rok, 34 %, PF 1,89, 9 z 10 let kladných.
 export const DON = { n: 20, exitN: 10, slAtr: 2, dEma: 50,
-  bt: { riskPct: 1, feePct: 0.04, slipPct: 0.05, maxLev: 3 },
+  bt: { riskPct: 1, cost: COST, slipPct: 0.05, maxLev: 3 },
   // se skluzem 0,05 % (6. 12. 2026): PF 1,91 → 1,79, Ø +0,45 → +0,40 R; skluz 0,1 % → PF 1,68
   expect: { win: 0.33, avgR: 0.40, pf: 1.79, perYear: 44.1, mdd: 0.10, sdR: 2.63, since: '2026-12-06', minN: 15 } };
 

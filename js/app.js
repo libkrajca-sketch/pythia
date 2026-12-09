@@ -1,5 +1,5 @@
 // Pythia – propojení UI
-import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON } from './config.js';
+import { DUR, LBL, PAR, PLAN, COL, FUND, NEXT, UI, LEVELS, EDGE, SCORE, KELLY, DERIV, CHART, TRADES, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON, COST } from './config.js';
 import { analyze, sentEvents, nearLevels, levelRole, edgeStats, pythiaScore, derivEvents, mtfPrepare, mtfAt, mtfBacktest, etfEvents, newsEvents, mtfMerge, mtfDur, mtfLbl, donPrepare, donAt, donBacktest, donSubs, ensBacktest, volPrep, volK } from './analysis.js';
 import { fetchKlines, fetchKlinesAll, fetchFG, fetchDeriv, stream, demoDaily, demo4h, toWeekly, demoFG } from './data.js';
 import { computePlan, kellyFrom, planAt, enrichLevels as enrichLv } from './plan.js';
@@ -14,6 +14,8 @@ const usd = v => nf.format(Math.round(v) || 0) + ' $';
 const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',') + ' %';
 const dstr = t => { const d = new Date(t * 1000); return d.getUTCDate() + '. ' + (d.getUTCMonth() + 1) + '. ' + d.getUTCFullYear(); };
 const tstr = t => tf === '4h' ? new Date(t * 1000).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : dstr(t);
+// odkaz jen http(s) – URL z RSS / dat by jinak mohla být javascript:… a v appce je uložený klíč k GitHubu
+const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dot = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
 const kLbl = 'Kelly ' + (KELLY.fraction === 0.5 ? '½' : KELLY.fraction === 0.25 ? '¼' : '×' + KELLY.fraction);
@@ -149,7 +151,7 @@ function say() {
 function events() {
   const all = A.ev.filter(e => show[e.layer] && e.imp >= 3).slice().reverse(), list = all.slice(0, evLimit);
   $('evs-more').hidden = all.length <= evLimit; $('evs-more').textContent = 'Zobrazit starší (' + (all.length - evLimit) + ')';
-  $('evs').innerHTML = list.length ? list.map(e => '<li><button class="ev" data-t="' + e.t + '"><time>' + (e.ot ? dstr(e.ot) : tstr(e.t)) + '</time><strong><span class="tag" style="background:' + COL[e.layer] + '"></span>' + esc(e.title) + '</strong><p>' + esc(e.txt || '') + (e.url ? ' <a href="' + esc(e.url) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p></button></li>').join('') : '<li class="note">Žádné události ve vybraných vrstvách.</li>';
+  $('evs').innerHTML = list.length ? list.map(e => '<li><button class="ev" data-t="' + e.t + '"><time>' + (e.ot ? dstr(e.ot) : tstr(e.t)) + '</time><strong><span class="tag" style="background:' + COL[e.layer] + '"></span>' + esc(e.title) + '</strong><p>' + esc(e.txt || '') + (e.url ? ' <a href="' + esc(safeUrl(e.url)) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p></button></li>').join('') : '<li class="note">Žádné události ve vybraných vrstvách.</li>';
 }
 // Odkud vzít pravděpodobnost výhry pro Kellyho: deník (≥ KELLY.minTrades uzavřených) → edge čerstvého signálu na 1D → nic
 function kellyFor(x) {
@@ -219,7 +221,7 @@ function showDetail({ t, price: px }) {
     const ci = candles[e.i], since = ci ? (p / ci.close - 1) * 100 : null;
     return '<div class="' + (h ? 'sep' : '') + '"><div class="mh"><h3><span class="tag" style="background:' + COL[e.layer] + '"></span>' + esc(e.title) + '</h3></div>' +
       '<p class="note">' + LAYER[e.layer] + ' · ' + (e.ot ? dstr(e.ot) : tstr(e.t)) + (e.dir ? ' · směr ' + (e.dir > 0 ? '↑' : '↓') : '') + '</p>' +
-      (e.txt ? '<p>' + esc(e.txt) + (e.url ? ' <a href="' + esc(e.url) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p>' : '') +
+      (e.txt ? '<p>' + esc(e.txt) + (e.url ? ' <a href="' + esc(safeUrl(e.url)) + '" target="_blank" rel="noopener">zdroj</a>' : '') + '</p>' : '') +
       '<p class="note">' + esc(MEANING[e.layer === 'tech' ? e.kind : e.layer] || '') + '</p>' +
       '<dl class="kv2"><dt>Edge</dt><dd>' + esc(edgeLine(e.group)) + '</dd>' +
       (since != null ? '<dt>Od signálu</dt><dd class="' + (since * (e.dir || 1) >= 0 ? 'up' : 'dn') + '">' + pct(since) + ' (close ' + usd(ci.close) + ' → ' + usd(p) + ')</dd>' : '') + '</dl></div>';
@@ -317,8 +319,17 @@ function equity(st, cap = +$('cap').value || 0) {
     '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
     '<p class="note">Kapitál ' + usd(cap) + ' → ' + usd(end) + ' (' + pct((end / (cap || 1) - 1) * 100) + ') po ' + st.count + ' obchodech.</p>';
 }
+// Deník se vyhodnocuje na 15min svíčkách (fine) nezávisle na zobrazeném timeframu – na 1D / 1W by se jinak zásah SL / cíle
+// z doby, kdy byla appka zavřená, nezachytil (svíčka začala před vytvořením obchodu). Starší úsek doplní 4H. Bez živých dat = zobrazené svíčky.
+let fine = [];
+async function loadFine() { if (!live) return; try { fine = await fetchKlines('15m', 1000); } catch (e) {} }
+function evalBars() {
+  if (!fine.length) return candles;
+  const c4 = (tf === '4h' ? candles : cache['4h']) || [];
+  return [...c4.filter(c => c.time + 14400 <= fine[0].time), ...fine];
+}
 function checkTrades() {
-  journal.evaluate(candles, price()).forEach(({ t, what }) => {
+  journal.evaluate(evalBars(), price()).forEach(({ t, what }) => {
     const side = (t.L ? 'Long' : 'Short') + ' ' + usd(t.entry);
     if (what === 'filled') toast({ title: 'Obchod otevřen', body: side + ' – limitní příkaz se naplnil.' });
     if (what === 'tp') toast({ title: 'Cíl zasažen', body: side + ' → ' + usd(t.exit) + ', ' + (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
@@ -437,7 +448,7 @@ async function loadNews() {
   $('news').innerHTML = '<li><span>Dnes (' + dstr(Date.parse(last.d + 'T00:00:00Z') / 1000) + ', ' + last.n + ' titulků)</span><b>' + sc(last.score) + '</b></li>' +
     '<li><span>Průměr ' + (d.length >= 7 ? '7 dní' : 'za ' + d.length + (d.length === 1 ? ' den' : d.length < 5 ? ' dny' : ' dní')) + '</span><b>' + sc(avg7) + '</b></li>' +
     '<li class="note" style="display:block">' + esc(last.summary || '') + '</li>' +
-    (last.items || []).map(x => '<li><span><a href="' + esc(x.link || '#') + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span class="why">' + esc((x.src || '') + (x.why ? ' · ' + x.why : '')) + '</span></span><b>' + sc(x.s) + '</b></li>').join('');
+    (last.items || []).map(x => '<li><span><a href="' + esc(safeUrl(x.link)) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a><span class="why">' + esc((x.src || '') + (x.why ? ' · ' + x.why : '')) + '</span></span><b>' + sc(x.s) + '</b></li>').join('');
 }
 
 async function runMtfBt() {
@@ -457,7 +468,7 @@ async function runMtfBt() {
       fr = [['Bez filtru fundingu <span class="note">od ' + dstr(f0) + '</span>', sg(x0.totalR, f2(x0.totalR) + ' R') + ' <span class="note">' + x0.n + '× PF ' + f2(x0.pf) + '</span>'],
         ['S filtrem fundingu', sg(x1.totalR, f2(x1.totalR) + ' R') + ' <span class="note">' + x1.n + '× PF ' + f2(x1.pf) + (MTF.fund.on ? ' · zapnutý' : ' · vypnutý') + '</span>']];
     }
-    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček ' + ST.lo.toUpperCase() + ' (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek ' + String(MTF.bt.feePct).replace('.', ',') + ' %/strana, skluz ' + String(MM.bt.slipPct || 0).replace('.', ',') + ' % na tržní vstup a stop, ' +
+    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček ' + ST.lo.toUpperCase() + ' (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Riziko ' + MTF.bt.riskPct + ' % na obchod (× násobek), poplatek maker ' + String(COST.maker).replace('.', ',') + ' % / taker ' + String(COST.taker).replace('.', ',') + ' %' + (COST.fund ? ' + funding (' + (DV && DV.fund && DV.fund.length ? 'historie Binance, dřív ' : '') + String(COST.fundDefault * 100).replace('.', ',') + ' % / 8 h)' : '') + ', skluz ' + String(MM.bt.slipPct || 0).replace('.', ',') + ' % na tržní vstup a stop, ' +
       Math.round(MTF.bt.partial * 100) + ' % na cíli 1, pak ' + (MM.exit.trailAtr > 0 ? 'trailing za ' + ST.lo.toUpperCase() + ' EMA' + MM.h4.ema[0] : 'SL na vstup a cíl 2') + '. SL i cíl v jedné svíčce = SL. Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
@@ -475,9 +486,9 @@ async function runDonBt(ST, P, nB) {
   $('mtf-run').disabled = true; $('mtf-bt-st').textContent = ST.name + ': stahuji 4H historii (~' + Math.ceil(nB / 1000) + ' dotazů) a počítám…';
   try {
     const c4 = await fetchKlinesAll('4h', nB), cut = Date.UTC(2023, 0, 1) / 1000;
-    const bt = P.ens ? ensBacktest : donBacktest, r = bt(c4, P), a = bt(c4, P, { to: cut }).stats, b = bt(c4, P, { from: cut }).stats, S = r.stats;
+    const bt = P.ens ? ensBacktest : donBacktest, fo = { fund: DV && DV.fund }, r = bt(c4, P, fo), a = bt(c4, P, { ...fo, to: cut }).stats, b = bt(c4, P, { ...fo, from: cut }).stats, S = r.stats;
     const f2 = v => v == null ? '—' : v.toFixed(2).replace('.', ','), pc = v => Math.round(v * 100) + ' %', sg = (v, t) => '<span class="' + (v >= 0 ? 'up' : 'dn') + '">' + t + '</span>';
-    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Vstup na open další svíčky, riziko ' + P.bt.riskPct + ' % na obchod, poplatek ' + String(P.bt.feePct).replace('.', ',') + ' %/strana, ' +
+    $('mtf-bt-st').textContent = ST.name + ' · ' + c4.length + ' svíček 4H (' + dstr(r.from) + ' – ' + dstr(r.to) + '). Vstup na open další svíčky, riziko ' + P.bt.riskPct + ' % na obchod, poplatek maker ' + String(COST.maker).replace('.', ',') + ' % / taker ' + String(COST.taker).replace('.', ',') + ' %' + (COST.fund ? ' + funding (' + (DV && DV.fund && DV.fund.length ? 'historie Binance, dřív ' : '') + String(COST.fundDefault * 100).replace('.', ',') + ' % / 8 h)' : '') + ', ' +
       'SL ' + P.slAtr + '× ATR, bez cíle, trailing za kanál ' + (P.ens ? 'N/2' : P.exitN) + ' svíček.' + (P.ens ? ' Soubor kanálů ' + P.ens.join(' / ') + ', každý 1/' + P.ens.length + ' rizika' + (P.vol ? ' × k podle volatility' : '') + ', kapitál bez složeného úročení.' : '') + ' Skluz ' + String(P.bt.slipPct || 0).replace('.', ',') + ' % na vstup a stop (gap přes stop = open). Minulost nezaručuje budoucnost.';
     $('mtf-bt-stats').innerHTML = [['Obchodů', S.n + ' <span class="note">' + S.perYear.toFixed(0) + '/rok</span>'], ['Úspěšnost', pc(S.win)], ['Průměr R', sg(S.avgR, f2(S.avgR))], ['Celkem R', sg(S.totalR, f2(S.totalR))],
       ['Profit factor', f2(S.pf)], ['Výnos kapitálu', sg(S.ret, pc(S.ret))], ['Max. propad', '<span class="dn">' + pc(S.mdd) + '</span>'],
@@ -670,17 +681,37 @@ async function setTF(t) {
   candles = await getTF(t);
   if (t !== '1w') await loadWeeklyLevels();
   renderAll(); renderEdge(); countdown(); store.set('pythia.tf', t);
-  if (live) {
-    stopStream && stopStream();
-    let last = 0;
-    stopStream = stream(t, b => {
-      if (b.time === candles[candles.length - 1].time) candles[candles.length - 1] = b; else { candles.push(b); renderAll(); return; }
-      view && view.update(b);
-      if (alerts.checkPrice(b.close)) renderAlarms();
-      if (Date.now() - last > 5000) { last = Date.now(); header(); plan(); checkTrades(); alerts.check(A, b.close, tf); }
-    });
-  }
+  startStream(t);
 }
+function startStream(t) {
+  if (!live) return;
+  stopStream && stopStream();
+  let last = 0;
+  stopStream = stream(t, b => {
+    if (t !== tf) return;
+    const L = candles[candles.length - 1];
+    if (b.time > L.time + DUR[tf]) { resync(); return; }   // mezera (telefon spal, WebSocket se znovu připojil) → dočíst chybějící svíčky
+    if (b.time === L.time) candles[candles.length - 1] = b; else if (b.time > L.time) { candles.push(b); renderAll(); return; } else return;
+    view && view.update(b);
+    if (alerts.checkPrice(b.close)) renderAlarms();
+    if (Date.now() - last > 5000) { last = Date.now(); header(); plan(); checkTrades(); alerts.check(A, b.close, tf); }
+  });
+}
+// Dočtení svíček po návratu do appky / po mezeře ve streamu: sloučí čerstvá data z Binance do polí na místě (cache[tf] i daily zůstávají stejné pole)
+let resyncing = false;
+const mergeInto = (arr, k) => { const m = new Map(arr.map(c => [c.time, c])); k.forEach(c => m.set(c.time, c)); arr.splice(0, arr.length, ...[...m.values()].sort((a, b) => a.time - b.time)); };
+async function resync() {
+  if (!live || resyncing || !candles.length) return; resyncing = true;
+  try {
+    const t = tf, k = await fetchKlines(t);
+    mergeInto(candles, k);
+    for (const o of ['4h', '1d', '1w']) { const arr = o === '1d' ? daily : cache[o]; if (o !== t && arr && arr.length) { try { mergeInto(arr, await fetchKlines(o)); } catch (e) {} } }
+    await loadFine();
+    if (t === tf) { renderAll(); startStream(t); }
+  } catch (e) {}
+  resyncing = false;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(); });
 async function boot() {
   try { daily = await fetchKlines('1d'); live = true; try { fg = await fetchFG(); } catch (e) {} }
   catch (e) { live = false; daily = demoDaily(); fg = demoFG(daily); }
@@ -702,6 +733,7 @@ async function boot() {
     if (tf === '1d') renderEdge(); plan();
   }).catch(() => {});
   if (!live) { renderDeriv(); loadEtf(); loadNews(); }
+  if (live) { await loadFine(); checkTrades(); setInterval(() => { if (document.visibilityState === 'visible') loadFine(); }, 5 * 60 * 1000); }
   sync.start(() => checkTrades());
   loadBot(); setInterval(() => { if (document.visibilityState === 'visible') loadBot(); }, 5 * 60 * 1000);
   if (!live) setInterval(() => {
