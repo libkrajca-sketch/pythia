@@ -9,20 +9,20 @@ zakreslené silné patterny, důležité úrovně, plán Long/Short podle kapit�
 index.html              kostra appky
 css/app.css             vzhled
 js/config.js            VŠECHNY parametry k ladění (prahy, plán, upozornění, fundament události)
-js/analysis.js          detekce (čisté funkce) – sdílí ji appka i n8n
+js/analysis.js          detekce, hierarchie, Donchian, backtesty (čisté funkce) – sdílí ji appka i papírový bot
 js/data.js              Binance REST + WebSocket, Fear & Greed, ukázková data
 js/chart.js             graf (Lightweight Charts 4.2.0)
 js/plan.js              plán Long/Short
 js/alerts.js            upozornění v appce
 js/trades.js            deník obchodů (localStorage)
 js/sync.js              synchronizace deníku přes soukromý repo pythia-data (obchody.json)
-js/bot.js               papírový bot – pravidla v1 (čisté funkce, běží v n8n)
+js/bot.js               papírový bot – krok bota, poplatky, funding, limity (čisté funkce)
 js/app.js               propojení UI
-sw.js, manifest.webmanifest, icons/   instalace na plochu
-n8n/pythia-alerts.json  workflow: každých 15 min → analýza → Telegram
-n8n/pythia-bot.json     workflow: papírový bot každých 15 min → pythia-data/paper.json + Telegram
-tools/paper-bot.mjs     papírový bot pro GitHub Actions (.github/workflows/paper-bot.yml)
-tools/build-n8n.mjs     přegeneruje oba n8n workflowy z js/analysis.js, js/plan.js, js/bot.js
+js/vendor/              Lightweight Charts 4.2.0 (vlastní kopie z npm místo CDN)
+sw.js, manifest.webmanifest, icons/   instalace na plochu (cache jen souborů appky)
+tools/paper-bot.mjs     papírový bot pro GitHub Actions (.github/workflows/paper-bot.yml – jediná kopie workflow)
+tools/*-lab.mjs         laboratoře (backtesty variant; spouští se na GitHub Actions, Binance z prostředí Clauda nejde)
+n8n/*.json              ARCHIV – n8n se nepoužívá (bot běží na GitHub Actions); generuje tools/build-n8n.mjs
 ```
 
 ## Nasazení
@@ -35,7 +35,9 @@ Běží na https://libkrajca-sketch.github.io/pythia/ (GitHub Pages, repo `libkr
 - Deník obchodů: v appce Obchody → Synchronizace → vložit klíč (fine-grained token jen pro `pythia-data`, Contents: Read and write).
   Na PC `obchody.bat` → složka `Dokumenty\pythia-data\obchody.json`.
 
-## Upozornění na Telegram (n8n)
+## Upozornění na Telegram (n8n) – archiv, nepoužívá se
+
+Pozadí dnes obstarává papírový bot na GitHub Actions (níže). Návod zůstává pro případ, že by se n8n vrátilo.
 
 1. V Telegramu napiš **@BotFather → /newbot**, ulož token.
 2. Napiš svému botovi cokoli a zjisti chat ID (např. přes @userinfobot).
@@ -50,8 +52,8 @@ Po změně `js/analysis.js` nebo prahů spusť `node tools/build-n8n.mjs` a work
 
 ## Papírový bot (GitHub Actions, zdarma)
 
-Obchoduje bez peněz podle pravidel v1 (`BOT` v `js/config.js`), stav ukládá do `pythia-data/paper.json`, zprávy posílá na Telegram.
-Běží na GitHubu každých 15 min (`.github/workflows/paper-bot.yml` → `tools/paper-bot.mjs`), PC nemusí být zapnuté.
+Obchoduje bez peněz podle strategií ve `STRATS` (`BOT`, `MTF`, `DON`, `COST` v `js/config.js`), každá má vlastní papírový účet, stav ukládá do `pythia-data/paper.json`, zprávy posílá na Telegram.
+Běží na GitHubu každých 15 min (ve skutečnosti GitHub spouští zhruba à 1 h) (`.github/workflows/paper-bot.yml` → `tools/paper-bot.mjs`), PC nemusí být zapnuté.
 Appka ho ukazuje v kartě **Paper bot** (čte stejným klíčem jako synchronizace deníku).
 
 Nastavení (jednou): repo `pythia` na GitHubu → **Settings → Secrets and variables → Actions → New repository secret**:
@@ -65,7 +67,8 @@ Pak **Actions → Pythia paper bot → Run workflow** (první běh vytvoří `pa
 - GitHub může běh o pár minut zpozdit; u veřejného repozitáře plánované běhy vypne po 60 dnech bez commitu (pošle e-mail, stačí znovu povolit).
 - Vypnutí: `BOT.enabled = false` + `nahrat.bat`, nebo Actions → Pythia paper bot → **⋯ → Disable workflow**.
 - Nový start od nuly: smazat `paper.json` v repozitáři `pythia-data`.
-- Alternativa: `n8n/pythia-bot.json` (stejná logika pro n8n, generuje `tools/build-n8n.mjs`).
+- Náklady jako na Binance USDⓈ-M: maker 0,02 % (limit, cíl), taker 0,05 % (tržně, stop) a funding za držení pozice (`COST`).
+- Chyba jedné strategie nezastaví ostatní; běh se na konci označí jako chybný a pošle zprávu.
 
 ## Co dál
 

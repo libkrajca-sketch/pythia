@@ -1,4 +1,4 @@
-# Pythia – stav projektu (6. 12. 2026, 19:10)
+# Pythia – stav projektu (9. 12. 2026, 22:00)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -103,6 +103,30 @@ podle kapitálu a upozornění (v appce + Telegram přes n8n).
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**9. 12. 2026 22:00 – OPRAVY PO HLOUBKOVÉM AUDITU (Libor „oprav vše co lze“, SW pythia-v33; audit v projektu: AUDIT_2026-12-09.md):**
+- BEZPEČNOST: sw.js cachuje jen GET z vlastní domény s odpovědí OK (dřív i api.github.com s unikátním &t= → cache rostla bez omezení a držela deník / stav bota;
+  i chybové odpovědi a PUT). Odkazy z RSS / dat jen http(s) (safeUrl v app.js, bot ukládá jen http(s)). Knihovna grafu už ne z CDN, ale js/vendor/lightweight-charts-4.2.0.js
+  (stažená z npm na GitHub Actions, ověřená npm integritou) + atribut integrity (sha384) v index.html.
+- NÁKLADY (COST v configu): maker 0,02 % (limit, cíl) / taker 0,05 % (tržně, stop, čas) podle Binance USDⓈ-M + FUNDING za držení pozice (8h sazby, Long platí kladnou,
+  chybějící = 0,01 %). V backtestech (mtfBacktest, donBacktest, ensBacktest – opts.fund) i v botovi (bot.js: t.fin, accrue → t.fundPaid, odečte se z P&L). Deník (TRADES.feePct) 0,05 %.
+- ZPOŽDĚNÍ: backtesty umí opts.delay = { bars: 1H, sec: 3600 } (vstup až po 1 h jako bot na GitHub cronu).
+- LAB tools/cost-lab.mjs (větev lab-cost, workflow commitne výsledky do větve; funding z data.binance.vision od 1/2020, Ø 0,0106 % / 8 h):
+  Hierarchie PF 1,95 → maker/taker 1,97 → +funding 1,89 → +zpoždění 1 h **1,59** (Ø R 0,52 → 0,37; zpoždění bolí limit u EMA20 hlavně před 2023, od 2023 PF 1,62).
+  Donchian 1,79 → 1,77 → 1,72 → 1,70. Soubor 2,02 → 2,00 → 1,92 → 1,99. Funding stojí Ø 0,01–0,035 R na obchod.
+  → expect (karta Bot) přepočteno na variantu D jen od 2023 (na starší historii se ladilo): Hierarchie 44 %, Ø +0,38 R, PF 1,62, 15/rok · Donchian 29 %, +0,41 R, PF 1,72, 44/rok ·
+  Soubor 29 %, +0,49 R, PF 1,77, 100/rok. Detail v EDGE_VYSLEDKY.md.
+- APPKA: po návratu do appky (visibilitychange) a při mezeře ve WebSocketu dočte svíčky všech TF a znovu připojí stream (resync) → graf bez děr po spánku telefonu.
+  Deník se vyhodnocuje na 15min svíčkách (+ starší úsek 4H) nezávisle na zobrazeném TF (dřív na 1D/1W přehlédl SL/cíl z doby, kdy byla appka zavřená).
+- BOT: chyba jedné strategie nezastaví ostatní (chyba se nahlásí až na konci běhu). Donchian a soubor bez denního / týdenního limitu ztráty (backtest je nemá; kill-switch zůstává).
+  Limity 0 = vypnuto. Kill-switch popsán správně (ztráta proti počátečnímu kapitálu). V režimu mtf se už nepočítá nepoužité skóre / plán; z paper.json smazán starý blok edge.
+- DETEKCE: break dvojitého vrcholu/dna a trojúhelníků/klínů až po potvrzení pivotu (k = 5 svíček) – dřív pohled do budoucnosti. Edge tabulky v EDGE_VYSLEDKY.md a váhy SCORE.signals
+  jsou ze staré detekce → přepočítat v appce (karta Edge) a případně upravit SCORE.signals (skóre dnes ovlivňuje jen kartu).
+- ÚKLID: tools/paper-bot.yml smazán (jediná kopie workflow je .github/workflows/paper-bot.yml, nahrat.bat už nic nekopíruje). n8n označeno v README jako archiv (přegenerováno).
+- Ověřeno: syntaxe, syntetické backtesty (staré / nové náklady / zpoždění), botStep (taker vstup, 3 dny fundingu, SL → P&L i R sedí ručnímu výpočtu), DRY_RUN bota s mock daty
+  (všechny 3 strategie), appka headless 390 px (graf z vlastní kopie knihovny, záložky, bez chyb v konzoli).
+- NEŠLO OPRAVIT (rozhodne Libor): 1) zpoždění GitHub cronu – řešení cron-job.org → workflow_dispatch (token s Actions: write) – u hierarchie by vrátilo PF ~1,9;
+  2) n8n smazat úplně?; 3) obnova tokenů 12/2027; 4) před testnetem ověřit dostupnost Binance Futures pro retail z ČR/EU; 5) instrukce projektu na claude.ai pořád zmiňují n8n.
+
 **8. 12. 2026 19:20 – TEST 1H DONCHIAN (Libor „otestuj“) → nepřidáno:** krátké kanály 1H zamítnuty (PF 1,2–1,4); dlouhé (N 80–240) jsou časově
 tatáž strategie jako 4H (korelace 0,90, PF souboru 2,03 vs. 2,01) a se zpožděním 1 h (GitHub) padají na PF 1,42. Vrátit se k tomu až s botem na serveru
 (1H soubor 80/160/240 jako kandidát na náhradu 4H souboru). Detail v EDGE_VYSLEDKY.md, skript tools/don1h-lab.mjs.

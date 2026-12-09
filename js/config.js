@@ -132,8 +132,9 @@ export const MTF = {
   fund: { on: true, days: 7, minShort: 0, maxLong: null },
   // expect = co čekat od paper bota podle backtestu (2018–2026, 154 obchodů, ADX 20) – karta Bot porovnává s realitou;
   // sdR = směrodatná odchylka R jednoho obchodu (pro pásmo „ještě v normě“ = průměr ± 2 · sdR / √n), since = od kdy bot jede podle hierarchie
-  // 6. 12. 2026 přepočteno se skluzem 0,05 % (tools/liq-lab.mjs): bez skluzu PF 2,01 / Ø +0,54 R → se skluzem PF 1,95 / Ø +0,52 R
-  expect: { win: 0.49, avgR: 0.52, pf: 1.95, perYear: 16.8, mdd: 0.11, sdR: 2.31, since: '2026-12-06', minN: 10 },
+  // 9. 12. 2026 (audit, tools/cost-lab.mjs): realistické náklady (maker/taker + funding) a vstup o 1 h později (GitHub cron), jen období od 2023
+  // (na starší historii se ladilo). Dřív 2018–2026 bez fundingu: 49 %, Ø +0,52 R, PF 1,95. Celá historie D: Ø +0,37 R, PF 1,59.
+  expect: { win: 0.44, avgR: 0.38, pf: 1.62, perYear: 15.0, mdd: 0.094, sdR: 2.20, since: '2026-12-06', minN: 10 },
   bt: { riskPct: 1, cost: COST, slipPct: 0.05, maxLev: 3, partial: 0.5, maxBars: { trend: 0, range: 30 }, coolBars: 6 }
 };
 
@@ -162,7 +163,8 @@ export const STRATS = [
   // soubor + volatilita 25,6 % PF 2,28 (2,44 / 2,10), propad 4,4 % (bez složeného úročení). Parametry zvolené předem, neladěné.
   { id: 'donens', type: 'donchian', name: 'Donchian soubor 20/40/60', short: 'Ens', path: 'paper-ens.json', lo: '4h', bot: { cooldownH: 0, dayLossPct: 0, weekLossPct: 0 },
     over: { ens: [20, 40, 60], vol: { look: 30, medDays: 365, min: 0.5, max: 1.5 },
-      expect: { win: 0.32, avgR: 0.58, pf: 2.02, perYear: 97, mdd: 0.044, sdR: 3.59, since: '2026-12-08', minN: 20 } } }
+      // 9. 12. 2026 (tools/cost-lab.mjs): taker + funding + zpoždění 1 h, od 2023 (dřív celá historie: 32 %, Ø +0,58 R, PF 2,02)
+      expect: { win: 0.29, avgR: 0.49, pf: 1.77, perYear: 100.5, mdd: 0.093, sdR: 3.44, since: '2026-12-08', minN: 20 } } }
   // Vyřazeno 6. 12. 2026 (backtest ≈ nula): { id: 'mtf1h', name: 'Rychlá 1W → 1D → 1H', path: 'paper-1h.json', lo: '1h', over: { dur: {…, lo: 3600} } }
 ];
 // Donchian průraz 4H (literatura: trend following / Donchian – Zarattini, Pagani, Barbon 2025). n = délka kanálu, exitN = trailing kanál,
@@ -170,7 +172,8 @@ export const STRATS = [
 export const DON = { n: 20, exitN: 10, slAtr: 2, dEma: 50,
   bt: { riskPct: 1, cost: COST, slipPct: 0.05, maxLev: 3 },
   // se skluzem 0,05 % (6. 12. 2026): PF 1,91 → 1,79, Ø +0,45 → +0,40 R; skluz 0,1 % → PF 1,68
-  expect: { win: 0.33, avgR: 0.40, pf: 1.79, perYear: 44.1, mdd: 0.10, sdR: 2.63, since: '2026-12-06', minN: 15 } };
+  // 9. 12. 2026 (tools/cost-lab.mjs): taker 0,05 % + funding + vstup o 1 h později, od 2023 (dřív: 33 %, Ø +0,40 R, PF 1,79 na celé historii)
+  expect: { win: 0.29, avgR: 0.41, pf: 1.72, perYear: 43.9, mdd: 0.112, sdR: 2.92, since: '2026-12-06', minN: 15 } };
 
 // Upozornění – výchozí nastavení
 // maxAgeDays = upozornit jen na události mladší než tolik dní (dřív se při dočtení ETF dat ohlásila celá historie)

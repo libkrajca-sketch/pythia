@@ -122,3 +122,18 @@ Závěr – 1H ZATÍM NEPŘIDÁVAT:
   Vyšší výnos jen díky těsnějšímu stopu (2 ATR z 1H) = větší pozice na stejné riziko, ne novému edge. Portfolio 4H N 20 + 1H N 80 = jen dvojnásobné riziko (propad 9 %).
 - Citlivé na provedení: zpoždění 1 h (dnešní GitHub cron) srazí N 80 na PF 1,42 (od 2023 1,18), skluz 0,1 % na 1,61.
 - Znovu zvážit až s botem na serveru (kontrola à 1 min): 1H soubor 80/160/240 jako možná náhrada 4H souboru – na papíře proti 4H.
+
+
+## Náklady a zpoždění (9. 12. 2026, tools/cost-lab.mjs, GitHub Actions)
+Data 4H 2017-08 – 2026-12, 1H pro zpoždění, funding Binance od 1/2020 (Ø 0,0106 % / 8 h, dřív 0,01 %). A = dřívější model (0,04 %/strana, bez fundingu),
+B = maker 0,02 % / taker 0,05 %, C = B + funding, D = C + vstup o 1 h později (GitHub cron). Skluz 0,05 % ve všech.
+
+| Strategie | A PF / Ø R | B | C | D | D od 2023 (→ expect) |
+|---|---|---|---|---|---|
+| Hierarchie 4H | 1,95 / 0,52 | 1,97 / 0,53 | 1,89 / 0,50 | **1,59 / 0,37** | 44 %, Ø 0,38 R, PF 1,62, 15/rok, sdR 2,20 |
+| Donchian 4H | 1,79 / 0,40 | 1,77 / 0,39 | 1,72 / 0,37 | 1,70 / 0,36 | 29 %, Ø 0,41 R, PF 1,72, 44/rok, sdR 2,92 |
+| Donchian soubor | 2,02 / 0,58 | 2,00 / 0,58 | 1,92 / 0,54 | 1,99 / 0,58 | 29 %, Ø 0,49 R, PF 1,77, 100/rok, sdR 3,44 |
+
+Závěr: poplatky maker/taker skoro nic nemění, funding stojí 0,01–0,035 R na obchod. Hierarchii výrazně škodí hodinové zpoždění (limit u EMA20 nestihne první dotyk),
+hlavně v historii do 2023 (Ø R 0,56 → 0,36); od 2023 je dopad malý. Donchianu zpoždění skoro nevadí. Rychlejší spouštění bota (cron-job.org) by pomohlo hlavně hierarchii.
+Pozn.: detekce patternů od 9. 12. čeká na potvrzení pivotu → edge tabulky výše jsou ze starší verze (s pohledem do budoucnosti), přepočítat.
