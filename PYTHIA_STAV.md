@@ -1,4 +1,4 @@
-# Pythia – stav projektu (9. 12. 2026, 22:00)
+# Pythia – stav projektu (11. 12. 2026, 20:30)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,6 +104,18 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**11. 12. 2026 20:30 – OPRAVA PLÁNU OBCHODU: respektuje úrovně (Libor „ano, naprav logiku“, SW pythia-v34):**
+- Problém: při vysoké volatilitě (1D ATR ~4 100 $) byl dosah úrovní min(3 ATR, 12 % ceny) ≈ 5 600 $ menší než náhradní 2 ATR ≈ 8 200 $
+  → plán zahodil i úrovně bližší než náhradní výpočet. Short: vstup v „prázdnu“ 54 824, SL 57 445 POD R1 57 958, TP1 38 616 ZA S1·1W 39 078, R:R 6,18 (klamné).
+- plan.js (@n8n): planReach – dosah nikdy menší než fallbackAtr (vstup ≥ 2 ATR, cíle ≥ 3,5 ATR); slBeyond – SL za každou úroveň mezi vstupem a SL
+  (+ zone/3 + slAtr × ATR, shluk postupně); planTargets – cíl PŘED úrovní (zone/3), náhradní ATR cíl nikdy za nejbližší úroveň.
+  Totéž v planAt (vstup z grafu). Plán vrací x.atrEntry a x.basis (z čeho vstup / SL / cíle vychází).
+- Appka: pod každým plánem řádek „Vstup u X · SL za X · Cíl 1 před X · Cíl 2 z ATR“, vstup z ATR žlutě „Vstup z ATR – v dosahu není úroveň“;
+  když hierarchie neobchoduje, nad plány žlutá poznámka s důvodem (plány jen orientační).
+- Dnešní čísla (test na úrovních 57 958 / 59 565 / 39 078 / 31 402, ATR 4 093): Short vstup 54 823 (z ATR), SL 60 704 (za R1), TP1 39 273 (před S1·1W), TP2 33 134, R:R 2,64;
+  Long vstup 39 195 (u S1·1W), SL 36 622, TP1 57 668 (před R1), TP2 59 267.
+- Bot: v režimu mtf plán nepoužívá (jen režim score) → paper výsledky beze změny. n8n přegenerováno. NEOVĚŘENO živě v appce (Binance z prostředí Claude nejde).
+
 **9. 12. 2026 22:00 – OPRAVY PO HLOUBKOVÉM AUDITU (Libor „oprav vše co lze“, SW pythia-v33; audit v projektu: AUDIT_2026-12-09.md):**
 - BEZPEČNOST: sw.js cachuje jen GET z vlastní domény s odpovědí OK (dřív i api.github.com s unikátním &t= → cache rostla bez omezení a držela deník / stav bota;
   i chybové odpovědi a PUT). Odkazy z RSS / dat jen http(s) (safeUrl v app.js, bot ukládá jen http(s)). Knihovna grafu už ne z CDN, ale js/vendor/lightweight-charts-4.2.0.js

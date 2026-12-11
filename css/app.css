@@ -34,6 +34,7 @@ button,input,select{font:inherit;color:inherit}
 .tog i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:0}
 .tog:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,.ev:focus-visible{outline:2px solid var(--btc);outline-offset:2px}
 .note{font-size:13px;color:var(--mute)}
+.note.warn{color:#f0b429}
 
 .grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:960px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}

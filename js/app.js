@@ -170,11 +170,19 @@ function plan() {
     if (useKelly) { const f = x.kelly ? x.kelly.pct / r : 0; x.qty *= f; x.notional *= f; x.lev *= f; x.risk *= f; }
   });
   $('tfp').textContent = LBL[tf];
-  $('plans').innerHTML = plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
+  const stop = hb === 0 ? '<p class="note warn">Hierarchie teď neobchoduje' + (MT.rule ? ' (' + esc(MT.rule) + ')' : '') + ' – plány jsou jen orientační.</p>' : '';
+  $('plans').innerHTML = stop + plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
     [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')],
       [kLbl, x.kelly ? (x.kelly.pct ? x.kelly.pct.toFixed(1).replace('.', ',') + ' % kapitálu' : 'bez edge – nevstupovat') : 'málo dat']]
-      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl>' + (x.kelly ? '<p class="note" style="margin:6px 0 0">Kelly z: ' + esc(x.kelly.src) + '</p>' : '') + '<div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
+      .map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') + '</dl>' + basisNote(x) + (x.kelly ? '<p class="note" style="margin:6px 0 0">Kelly z: ' + esc(x.kelly.src) + '</p>' : '') + '<div class="row2"><button class="btn" type="button" data-plan="' + k + '">Ukázat v grafu</button><button class="btn primary" type="button" data-trade="' + k + '">Realizovat obchod</button></div></div>').join('');
   store.set('pythia.cap', $('cap').value); store.set('pythia.risk', $('risk').value);
+}
+// Z čeho plán vychází: úroveň (cena) nebo náhradní výpočet z ATR. Vstup z ATR = žlutě (bez opory v grafu).
+function basisNote(x) {
+  const b = x.basis; if (!b) return '';
+  const part = (lbl, v, pre) => lbl + ' ' + (v != null ? pre + ' ' + usd(v) : 'z ATR');
+  return '<p class="note' + (x.atrEntry ? ' warn' : '') + '" style="margin:6px 0 0">' + (x.atrEntry ? 'Vstup z ATR – v dosahu není úroveň' : part('Vstup', b.entry, 'u')) +
+    ' · ' + part('SL', b.sl, 'za') + ' · ' + part('Cíl 1', b.tp1, 'před') + ' · ' + part('Cíl 2', b.tp2, 'před') + '</p>';
 }
 function alertsUI() {
   const P = alerts.prefs();

@@ -1,7 +1,7 @@
 // Pythia – service worker: appka se otevře i offline (poslední stav), data jdou vždy ze sítě.
 // Do cache jen soubory appky (GET z vlastní domény, úspěšné odpovědi). API (Binance, GitHub, OKX, TFTC, RSS…) se nikdy necachuje –
 // GitHub odpovědi nesou soukromý deník a stav bota a každá má unikátní adresu (&t=…), cache by rostla bez omezení.
-const CACHE = 'pythia-v33';
+const CACHE = 'pythia-v34';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/analysis.js', 'js/data.js', 'js/plan.js', 'js/chart.js', 'js/alerts.js', 'js/trades.js', 'js/sync.js',
   'js/vendor/lightweight-charts-4.2.0.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
