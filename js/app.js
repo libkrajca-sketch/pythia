@@ -180,7 +180,8 @@ function plan() {
 // Z čeho plán vychází: úroveň (cena) nebo náhradní výpočet z ATR. Vstup z ATR = žlutě (bez opory v grafu).
 function basisNote(x) {
   const b = x.basis; if (!b) return '';
-  const part = (lbl, v, pre) => lbl + ' ' + (v != null ? pre + ' ' + usd(v) : 'z ATR');
+  const sw = v => (A.swings || []).some(l => l.p === v) ? ' (swing)' : '';
+  const part = (lbl, v, pre) => lbl + ' ' + (v != null ? pre + ' ' + usd(v) + sw(v) : 'z ATR');
   return '<p class="note' + (x.atrEntry ? ' warn' : '') + '" style="margin:6px 0 0">' + (x.atrEntry ? 'Vstup z ATR – v dosahu není úroveň' : part('Vstup', b.entry, 'u')) +
     ' · ' + part('SL', b.sl, 'za') + ' · ' + part('Cíl 1', b.tp1, 'před') + ' · ' + part('Cíl 2', b.tp2, 'před') + '</p>';
 }
@@ -239,7 +240,7 @@ function showDetail({ t, price: px }) {
   // vstup z grafu: přichytit k nejbližší úrovni (do PLAN.clickSnap), jinak cena ťuknutí
   let trade = '';
   if (ap) {
-    const lv = A.levels.slice().sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px))[0], snap = lv && Math.abs(lv.p / px - 1) <= PLAN.clickSnap ? lv : null;
+    const lv = A.levels.concat(A.swings || []).sort((a, b) => Math.abs(a.p - px) - Math.abs(b.p - px))[0], snap = lv && Math.abs(lv.p / px - 1) <= PLAN.clickSnap ? lv : null;
     const at = snap ? snap.p : ap, up = at > p, info = snap ? (snap.round ? 'psychologická úroveň' : levelRole(snap, up) + (snap.n ? ', ' + dot(snap.n) : '')) + (snap.src ? ' · 1W' : '') : 'bez úrovně – cena ťuknutí';
     const bL = '<button class="btn' + (up ? '' : ' primary') + '" type="button" data-at="' + at + '" data-side="L">Long od ' + usd(at) + '</button>';
     const bS = '<button class="btn' + (up ? ' primary' : '') + '" type="button" data-at="' + at + '" data-side="S">Short od ' + usd(at) + '</button>';

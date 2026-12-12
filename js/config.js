@@ -8,11 +8,12 @@ export const LBL = { '4h': '4H', '1d': '1D', '1w': '1W' };
 // Parametry detekce podle timeframe
 // cl = tolerance shlukování úrovní, rng = max šířka konsolidace, neck = min hloubka dvojitého vrcholu/dna,
 // flat = sklon „ploché“ hrany za svíčku, fit = max odchylka bodu od proložené hrany, view = počet svíček na obrazovce,
+// swb = swingy pro plán obchodu: neprolomené vrcholy / dna za posledních tolik svíček (0 = vypnuto; tenká šedá čára „sw“ v grafu)
 // sw = sweep likvidity za minimum / maximum tolika předchozích svíček (0 = vypnuto; jen karta Edge, viz analysis.js)
 export const PAR = {
-  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150, sw: 60 },
-  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300, sw: 60 },
-  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260, sw: 60 }
+  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150, sw: 60, swb: 60 },
+  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300, sw: 60, swb: 60 },
+  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260, sw: 60, swb: 40 }
 };
 
 // Plán obchodu (doladíme)
@@ -40,7 +41,7 @@ export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recen
 
 // Úrovně: barva čar; počet dotyků pro střední (2 px) a silnou (3 px) čáru
 // zoneRgb / zoneAlpha = pásmo kolem úrovně (šířka = PAR[tf].cl), silnější úroveň = sytější pásmo
-export const LEVELS = { color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.12, 0.19, 0.28] };
+export const LEVELS = { swingColor: 'rgba(141,151,170,.75)', color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.12, 0.19, 0.28] };
 
 // Volume profile (objem podle ceny) za viditelnou část grafu: bins = počet pásem, widthPct = max. šířka (podíl šířky grafu),
 // alpha = průhlednost, poc = barva pásma s největším objemem (Point of Control)

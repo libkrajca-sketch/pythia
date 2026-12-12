@@ -196,6 +196,11 @@ export function createChartView(el) {
     const add = (l, code) => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.color, lineWidth: l.round ? 1 : w(l.n), lineStyle: l.round ? 1 : 2, axisLabelVisible: true, title: code + (l.src ? '·1W' : l.round ? ' ○' : '') }));
     above.slice(0, 2).forEach((l, k) => add(l, 'R' + (k + 1)));
     below.slice(0, 2).forEach((l, k) => add(l, 'S' + (k + 1)));
+    // swingy (neprolomený vrchol / dno) – jen opora plánu: tenká šedá tečkovaná „sw“, 2 nad a 2 pod cenou, a jen bližší než R2 / S2
+    const p = candles[candles.length - 1].close, sw = A.swings || [];
+    const up = sw.filter(l => l.p > p && (!above[1] || l.p < above[1].p)).sort((a, b) => a.p - b.p).slice(0, 2);
+    const dn = sw.filter(l => l.p < p && (!below[1] || l.p > below[1].p)).sort((a, b) => b.p - a.p).slice(0, 2);
+    [...up, ...dn].forEach(l => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.swingColor, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'sw' })));
   }
   // zóny kolem úrovní R1/R2/S1/S2 (kulatá čísla bez zóny) + volume profile
   function backdrop() {

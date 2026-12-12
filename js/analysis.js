@@ -160,6 +160,21 @@ export function analyze(c, opts) {
   }
   const levels = lv.filter(l => l.n >= 2).map(l => ({ p: l.p, n: l.n, hi: l.hi, lo: l.lo, lastT: c[l.last].time, ath: Math.abs(l.p - maxH) / maxH < P.cl }));
 
+  // Swingy pro plán obchodu: potvrzené pivoty za posledních P.swb svíček, které cena od té doby nepřekonala (neprolomený vrchol / dno)
+  // a neleží do P.cl od úrovně ani jiného swingu (novější má přednost). Slabší než úrovně → jen plán obchodu a tenká čára v grafu,
+  // NE R/S, upozornění, skóre ani hierarchie (ty berou jen levels).
+  const swings = [];
+  if (P.swb) {
+    const near = v => levels.some(l => Math.abs(l.p - v) / v < P.cl) || swings.some(l => Math.abs(l.p - v) / v < P.cl);
+    [...ph.filter(i => i >= n - P.swb).map(i => ({ i, p: H[i], hi: 1 })), ...pl.filter(i => i >= n - P.swb).map(i => ({ i, p: L[i], hi: 0 }))]
+      .sort((a, b) => b.i - a.i)
+      .forEach(x => {
+        const after = (x.hi ? H : L).slice(x.i + 1);
+        if (x.hi ? mx(after) >= x.p : mn(after) <= x.p) return;
+        if (!near(x.p)) swings.push({ p: x.p, n: 1, hi: x.hi, lo: 1 - x.hi, swing: true, lastT: c[x.i].time });
+      });
+  }
+
   // Externí události (fundament, sentiment) do svíček timeframe
   (opts.ext || []).forEach(e => {
     if (e.t < c[0].time || e.t > c[n - 1].time + opts.dur) return;
@@ -168,7 +183,7 @@ export function analyze(c, opts) {
   });
 
   const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });
-  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, m50, m200, atr, pats };
+  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, swings, m50, m200, atr, pats };
 }
 
 // Události z derivátů (vrstva 'der'). d = { fund: [{t, r}], oi: [{t, v}], ls: [{t, r}] }, D = DERIV z configu.

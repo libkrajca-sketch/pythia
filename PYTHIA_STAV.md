@@ -1,4 +1,4 @@
-# Pythia – stav projektu (11. 12. 2026, 20:30)
+# Pythia – stav projektu (12. 12. 2026, 09:50)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,6 +104,16 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**12. 12. 2026 09:50 – SWINGY V PLÁNU OBCHODU (Libor „ano oprav“, SW pythia-v35):**
+- Problém (4H, screenshot): plán celý z ATR (vstup 49 161, SL 49 862, TP 45 621 / 44 238) – appka neviděla lokální vrchol ~51,5k (9.–10. 12.) ani dno ~44k,
+  protože úroveň = shluk ≥ 2 pivotů do PAR.cl. SL tak visel uprostřed pásma pod vrcholem.
+- analysis.js (@n8n): analyze vrací A.swings = potvrzené pivoty (k 5) za posledních PAR[tf].swb svíček (4H/1D 60, 1W 40), které cena od té doby
+  nepřekonala, mimo PAR.cl od úrovní. A.levels beze změny → R/S, upozornění, skóre, hierarchie i bot beze změny.
+- plan.js: planLevels(A) = úrovně + swingy pro computePlan i planAt. slBeyond(…, first): při vstupu z ATR jde SL nejdřív za NEJBLIŽŠÍ úroveň/swing za vstupem
+  (do PLAN.maxLevelPct = 12 %), pak běžný shluk. Výsledek v dnešní situaci: SL nad swingem ~51,6k, R:R < 1,5 → „Slabé R:R – čekat“ (cena uprostřed pásma).
+- Graf: swingy tenká šedá tečkovaná čára „sw“ (LEVELS.swingColor), max. 2 nad a 2 pod cenou, jen bližší než R2/S2. Ťuknutí do grafu se přichytí i ke swingu.
+  Řádek opory pod plánem píše „(swing)“. n8n přegenerováno. NEOVĚŘENO živě (test na syntetických svíčkách).
+
 **11. 12. 2026 20:30 – OPRAVA PLÁNU OBCHODU: respektuje úrovně (Libor „ano, naprav logiku“, SW pythia-v34):**
 - Problém: při vysoké volatilitě (1D ATR ~4 100 $) byl dosah úrovní min(3 ATR, 12 % ceny) ≈ 5 600 $ menší než náhradní 2 ATR ≈ 8 200 $
   → plán zahodil i úrovně bližší než náhradní výpočet. Short: vstup v „prázdnu“ 54 824, SL 57 445 POD R1 57 958, TP1 38 616 ZA S1·1W 39 078, R:R 6,18 (klamné).
