@@ -1,0 +1,83 @@
+4H 20410 2017-08-17 – 2026-12-12 · 1D 3405 · 1W 487 · 1H 81579 · funding 7578
+
+=== A) RSI události – výnos ve směru signálu minus náhodná svíčka (edge), t = t-statistika edge ===
+
+-- 1D (3405 svíček) --
+signál                    n   úsp7   Ø7      edge7   t7    | edge30  t30   | edge7 do 2023 (n) / od 2023 (n)
+RSI z překoupení ↓        44  40.9%   -2.8%   -1.9%  -1.5 |   -7.4%  -2.0 | -2.5% (26) / -1.0% (18)
+RSI z přeprodání ↑        27  50.0%    1.2%    0.3%   0.2 |   -1.9%  -0.6 | -0.6% (17) / 1.9% (9)
+RSI divergence ↑          11  45.5%    0.2%   -0.7%  -0.2 |   -3.7%  -0.9 | -1.8% (8) / 2.2% (3)
+RSI divergence ↓          11  45.5%   -2.5%   -1.5%  -0.9 |  -19.0%  -2.3 | -2.3% (4) / -1.0% (7)
+
+-- 4H (20410 svíček) --
+signál                    n   úsp7   Ø7      edge7   t7    | edge30  t30   | edge7 do 2023 (n) / od 2023 (n)
+RSI z přeprodání ↑       177  50.3%    0.3%    0.2%   0.5 |   -0.0%  -0.1 | 0.2% (113) / 0.2% (64)
+RSI z překoupení ↓       228  44.7%   -0.5%   -0.4%  -1.5 |   -0.2%  -0.3 | -0.5% (139) / -0.2% (89)
+RSI divergence ↓          86  50.0%   -0.1%    0.1%   0.2 |   -0.5%  -0.6 | 0.6% (44) / -0.5% (42)
+RSI divergence ↑          67  59.7%   -0.0%   -0.2%  -0.5 |   -1.5%  -1.6 | -0.4% (42) / 0.2% (25)
+
+-- 1W (487 svíček) --
+signál                    n   úsp7   Ø7      edge7   t7    | edge30  t30   | edge7 do 2023 (n) / od 2023 (n)
+RSI z překoupení ↓         5  40.0%   -1.9%    6.2%   0.5 |   44.6%   2.5 | 5.1% (3) / 7.9% (2)
+RSI z přeprodání ↑         3  33.3%   -0.6%   -8.7%  -2.0 |   27.3%   0.5 | -13.0% (2) / -0.2% (1)
+RSI divergence ↓           2  50.0%    1.3%    9.4%     — |  -25.9%     — | 0.0% (0) / 9.4% (2)
+RSI divergence ↑           1 100.0%   30.2%   22.0%     — |    0.0%     — | 0.0% (0) / 22.0% (1)
+
+=== B/C) Fibonacci – drží fib poměry líp než jiné poměry? ===
+
+-- 1D B) návraty: odraz o 1 ATR dřív než průraz o 1 ATR (náhoda ~50 %) --
+poměr    druh      n    výhra   | se shodou R/S (n)  | bez shody (n)
+0.3      kontrola    82   50.0%   | 26.3% (19)  | 57.1% (63)
+0.382    FIB         52   46.2%   | 41.7% (12)  | 47.5% (40)
+0.45     kontrola    52   48.1%   | 53.8% (13)  | 46.2% (39)
+0.5      FIB         41   46.3%   | 47.1% (17)  | 45.8% (24)
+0.55     kontrola    47   46.8%   | 40.0% (10)  | 48.6% (37)
+0.618    FIB         33   42.4%   | 62.5% (8)  | 36.0% (25)
+0.7      kontrola    27   37.0%   | 45.5% (11)  | 31.3% (16)
+0.786    FIB         22   22.7%   | 0.0% (6)  | 31.3% (16)
+0.85     kontrola    23   47.8%   | 25.0% (8)  | 60.0% (15)
+→ FIB dohromady 41.9% (n 148) vs. kontrola 47.2% (n 231), rozdíl -5.3 p. b., z -1.01
+→ shoda s R/S: FIB 41.9% (n 43) · kontrola 37.7% (n 61) | bez shody: FIB 41.9% (n 105) · kontrola 50.6% (n 170)
+-- 1D C) extenze jako cíl: otočka o 1 ATR dřív než pokračování o 1 ATR --
+poměr    druh      n    výhra
+1.2      kontrola    15   40.0% 
+1.272    FIB         14   35.7% 
+1.4      kontrola    13   38.5% 
+1.5      kontrola    12   33.3% 
+1.618    FIB         10   60.0% 
+1.7      kontrola     8   50.0% 
+2        kontrola     4   25.0% 
+→ FIB dohromady 45.8% (n 24) vs. kontrola 38.5% (n 52), rozdíl 7.4 p. b., z 0.61
+
+-- 4H B) návraty: odraz o 1 ATR dřív než průraz o 1 ATR (náhoda ~50 %) --
+poměr    druh      n    výhra
+0.3      kontrola   556   50.9% 
+0.382    FIB        444   45.3% 
+0.45     kontrola   397   50.9% 
+0.5      FIB        338   44.1% 
+0.55     kontrola   316   44.3% 
+0.618    FIB        274   48.5% 
+0.7      kontrola   203   38.4% 
+0.786    FIB        166   45.2% 
+0.85     kontrola   138   44.2% 
+→ FIB dohromady 45.7% (n 1222) vs. kontrola 47.5% (n 1610), rozdíl -1.8 p. b., z -0.95
+-- 4H C) extenze jako cíl: otočka o 1 ATR dřív než pokračování o 1 ATR --
+poměr    druh      n    výhra
+1.2      kontrola   154   42.2% 
+1.272    FIB        140   39.3% 
+1.4      kontrola   114   33.3% 
+1.5      kontrola   103   34.0% 
+1.618    FIB         85   29.4% 
+1.7      kontrola    77   27.3% 
+2        kontrola    56   39.3% 
+→ FIB dohromady 35.6% (n 225) vs. kontrola 35.9% (n 504), rozdíl -0.4 p. b., z -0.09
+
+=== D) Hierarchie 1W → 1D → 4H – vstup limitem (náklady maker/taker + funding + zpoždění 1 h) ===
+varianta                              obch/r   win     ØR      ΣR     PF  propad | do 2023 n / ØR / PF | od 2023 n / ØR / PF
+limit u EMA20 (dnes)                   15.9  42.5%   0.366    53.5   1.59   19.5% | 87 / 0.357 / 1.57 | 59 / 0.381 / 1.62
+fib 0,382 (pohyb 60 sv.)               12.4  31.6%  -0.110   -12.6   0.85   24.8% | 59 / -0.116 / 0.84 | 55 / -0.105 / 0.87
+fib 0,5 (60 sv.)                        9.8  40.0%  -0.010    -0.9   0.98   13.6% | 54 / -0.089 / 0.85 | 36 / 0.109 / 1.15
+fib 0,618 (60 sv.)                      7.6  42.9%   0.187    13.1   1.30    7.4% | 37 / 0.231 / 1.38 | 33 / 0.137 / 1.22
+fib 0,5 (30 sv.)                       13.6  40.8%  -0.013    -1.6   0.98   19.5% | 71 / -0.004 / 0.99 | 54 / -0.026 / 0.96
+EMA20 jen ve fib zóně 0,382–0,618       3.8  45.7%   0.125     4.4   1.21    7.7% | 20 / -0.159 / 0.77 | 15 / 0.505 / 2.17
+EMA20 jen ve fib zóně (30 sv.)          9.5  37.9%   0.148    12.9   1.22   13.5% | 52 / -0.138 / 0.80 | 35 / 0.573 / 1.91
