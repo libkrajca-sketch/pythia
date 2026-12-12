@@ -86,9 +86,10 @@
   <section class="card" data-tab="obchod">
     <h2>Plán obchodu · <span id="tfp">1D</span></h2>
     <form class="form" id="pf">
-      <label>Kapitál (USD)<input id="cap" type="number" inputmode="decimal" min="10" step="10" value="5000"></label>
+      <label>Počáteční kapitál (USD)<input id="cap" type="number" inputmode="decimal" min="10" step="10" value="5000"></label>
       <label>Riziko na obchod<select id="risk"><option value="0.5">0,5 %</option><option value="1" selected>1 %</option><option value="2">2 %</option><option value="kelly">Kelly</option></select></label>
     </form>
+    <p class="note" id="capnow" style="margin:4px 0 8px"></p>
     <div class="plans" id="plans"></div>
     <form class="tform" id="tform" hidden>
       <h3 id="tf-title">Realizovat obchod</h3>

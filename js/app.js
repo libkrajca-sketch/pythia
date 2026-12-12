@@ -161,8 +161,18 @@ function kellyFor(x) {
   if (k && done.length >= KELLY.minTrades) k.src = k.src.replace(/^obchody/, 'deník');
   return k;
 }
+// Kapitál pro velikost pozice (PLAN.capMode): 'fixed' = číslo z pole; 'equity' = počáteční kapitál + uzavřený P&L deníku
+// + už vybrané části otevřených obchodů − (PLAN.capOpenRisk) riziko otevřených a čekajících obchodů (vstup → aktuální SL; SL na vstupu = 0).
+function capNow() {
+  const start = +$('cap').value || 0;
+  if (PLAN.capMode !== 'equity') return { cap: start, start, pnl: 0, openRisk: 0 };
+  const all = journal.all(), act = all.filter(t => t.status === 'open' || t.status === 'pending');
+  const pnl = all.filter(t => t.status === 'closed' && t.pnl != null).reduce((a, t) => a + t.pnl, 0) + act.reduce((a, t) => a + realized(t), 0);
+  const openRisk = PLAN.capOpenRisk ? act.reduce((a, t) => a + Math.max(0, (t.L ? t.entry - t.sl : t.sl - t.entry) * t.qty), 0) : 0;
+  return { cap: Math.max(0, start + pnl - openRisk), start, pnl, openRisk };
+}
 function plan() {
-  const cap = +$('cap').value || 0, useKelly = $('risk').value === 'kelly', r = useKelly ? 1 : +$('risk').value;
+  const C = capNow(), cap = C.cap, useKelly = $('risk').value === 'kelly', r = useKelly ? 1 : +$('risk').value;
   const hb = PLAN.biasFrom === 'mtf' && MT && MT.w && MT.d ? (MT.sides.length === 1 ? MT.sides[0] : 0) : null;
   plans = (hb != null ? computePlan(A, candles, cap, r, hb, 'hierarchie') : computePlan(A, candles, cap, r, PS ? PS.bias : null)).plans;
   plans.forEach(x => {
@@ -170,6 +180,8 @@ function plan() {
     if (useKelly) { const f = x.kelly ? x.kelly.pct / r : 0; x.qty *= f; x.notional *= f; x.lev *= f; x.risk *= f; }
   });
   $('tfp').textContent = LBL[tf];
+  const sg = v => (v >= 0 ? '+' : '−') + usd(Math.abs(v));
+  $('capnow').textContent = PLAN.capMode === 'equity' ? 'Velikost pozice z ' + usd(cap) + ' = start ' + usd(C.start) + ' ' + sg(C.pnl) + ' P&L deníku' + (C.openRisk ? ' − ' + usd(C.openRisk) + ' riziko otevřených' : '') : '';
   const stop = hb === 0 ? '<p class="note warn">Hierarchie teď neobchoduje' + (MT.rule ? ' (' + esc(MT.rule) + ')' : '') + ' – plány jsou jen orientační.</p>' : '';
   $('plans').innerHTML = stop + plans.map((x, k) => '<div class="plan' + (x.badge === 'Preferovaný' ? ' best' : '') + '"><h3><span class="' + (x.L ? 'up' : 'dn') + '">' + (x.L ? 'Long' : 'Short') + '</span><span class="badge">' + x.badge + '</span></h3><dl class="kv">' +
     [['Vstup (' + x.how + ')', usd(x.entry)], ['Stop-loss', usd(x.sl)], ['Cíl 1', usd(x.tp1)], ['Cíl 2', usd(x.tp2)], ['Velikost', x.qty.toFixed(4).replace('.', ',') + ' BTC'], ['Hodnota pozice', usd(x.notional)], ['Potřebná páka', x.lev < 1 ? 'bez páky' : x.lev.toFixed(1).replace('.', ',') + '×'], ['Riziko', usd(x.risk)], ['R:R k cíli 1', x.rr.toFixed(2).replace('.', ',')],
@@ -398,7 +410,7 @@ function renderMtf() {
     li(Lb.lo, 'Vstup', MT.signal ? 'signál' : 'čekat', MT.signal ? dirCls(MT.signal.L ? 1 : -1) : '', H.why);
   const s = MT.signal; mtfSig = null;
   if (!s) { $('mtf-sig').innerHTML = ''; return; }
-  const cap = +$('cap').value || 0, riskPct = BOT.maxRiskPct * s.risk, d = Math.abs(s.entry - s.sl), qty = cap * riskPct / 100 / d;
+  const cap = capNow().cap, riskPct = BOT.maxRiskPct * s.risk, d = Math.abs(s.entry - s.sl), qty = cap * riskPct / 100 / d;
   const ref2 = s.tp2 ?? (s.L ? s.entry + MTF.h4.tpR[1] * d : s.entry - MTF.h4.tpR[1] * d);
   mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: ref2, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: s.rr, risk: cap * riskPct / 100, how: s.how === 'limit' && (s.L ? price() > s.entry : price() < s.entry) ? 'limitní příkaz' : 'tržně teď' };
   $('mtf-sig').innerHTML = '<div class="mtfsig on"><b class="' + (s.L ? 'up' : 'dn') + '">' + (s.L ? 'Long' : 'Short') + '</b> · ' + esc(s.kind) +
@@ -417,7 +429,7 @@ function renderDon() {
     li('→', 'Vstup', s ? 'signál' : 'čekat', s ? dc(s.L ? 1 : -1) : '', MT.why);
   mtfSig = null;
   if (!s) { $('mtf-sig').innerHTML = ''; return; }
-  const rp = MT.subs ? BOT.maxRiskPct / MT.subs.length * (MT.k || 1) : BOT.maxRiskPct, cap = +$('cap').value || 0, d = Math.abs(s.entry - s.sl), qty = cap * rp / 100 / d, k = s.L ? 1 : -1;
+  const rp = MT.subs ? BOT.maxRiskPct / MT.subs.length * (MT.k || 1) : BOT.maxRiskPct, cap = capNow().cap, d = Math.abs(s.entry - s.sl), qty = cap * rp / 100 / d, k = s.L ? 1 : -1;
   mtfSig = { L: s.L, entry: s.entry, sl: s.sl, tp1: s.entry + k * 2 * d, tp2: s.entry + k * 4 * d, qty, notional: qty * s.entry, lev: qty * s.entry / (cap || 1), rr: 2, risk: cap * rp / 100, how: 'tržně teď' };
   $('mtf-sig').innerHTML = '<div class="mtfsig on"><b class="' + (s.L ? 'up' : 'dn') + '">' + (s.L ? 'Long' : 'Short') + '</b> · ' + esc(s.kind) +
     '<div class="note">Vstup ~' + usd(s.entry) + ' · SL ' + usd(s.sl) + ' (' + P.slAtr + '× ATR) · bez pevného cíle – trailing stop za ' + (s.L ? 'minimum' : 'maximum') + ' posledních ' + (MT.exitN || P.exitN) + ' svíček 4H · riziko ' + (Math.round(rp * 100) / 100).toString().replace('.', ',') + ' % kapitálu' + (MT.subs ? ' (1/' + MT.subs.length + ' souboru × k volatility)' : '') + '. Cíle ve formuláři (2 R / 4 R) jsou jen orientační.</div>' +
@@ -762,7 +774,7 @@ $('mdet').onclick = e => {
   const a = e.target.closest('[data-alarm]'); if (a) addAlarm(+a.dataset.alarm);
   const tb = e.target.closest('[data-at]');
   if (tb && A) {
-    const r = $('risk').value === 'kelly' ? 1 : +$('risk').value, x = planAt(A, candles, +$('cap').value || 0, r, +tb.dataset.at, tb.dataset.side === 'L');
+    const r = $('risk').value === 'kelly' ? 1 : +$('risk').value, x = planAt(A, candles, capNow().cap, r, +tb.dataset.at, tb.dataset.side === 'L');
     if ((x.L ? x.sl >= x.entry : x.sl <= x.entry) || !(x.qty > 0)) { toast({ title: 'Obchod nejde sestavit', body: 'Zkontroluj kapitál v plánu obchodu.' }); return; }
     openForm(x); $('tf-title').textContent += ' · od ' + usd(x.entry) + ' · R:R ' + x.rr.toFixed(2).replace('.', ',');
   }

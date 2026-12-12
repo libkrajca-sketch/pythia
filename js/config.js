@@ -17,12 +17,13 @@ export const PAR = {
 };
 
 // Plán obchodu (doladíme)
+// capMode = 'equity' → velikost pozice z počátečního kapitálu + P&L deníku (dynamicky), 'fixed' → pevně z čísla v poli; capOpenRisk = odečíst riziko otevřených obchodů
 // targetRR = vstup z ATR se SL za strukturou se posune limitem blíž ke struktuře, aby R:R k cíli 1 bylo aspoň tolik (jinak čekat)
 // maxLevelAtr / maxLevelPct = úroveň dál než tolik ATR nebo procent od ceny se pro plán ignoruje (nereálný vstup/cíl)
 // fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
 // biasFrom = odkud plán bere preferovanou stranu: 'mtf' (hierarchie 1W → 1D → 4H; čekat = žádný preferovaný) nebo 'score' (Pythia skóre)
 // clickSnap = ťuknutí do grafu do této vzdálenosti od úrovně (podíl ceny) se přichytí k úrovni
-export const PLAN = { biasFrom: 'mtf', clickSnap: 0.02, minRR: 1.5, targetRR: 2, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+export const PLAN = { capMode: 'equity', capOpenRisk: true, biasFrom: 'mtf', clickSnap: 0.02, minRR: 1.5, targetRR: 2, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
 
 // Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
 // recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp (6 = starší bez popisků)

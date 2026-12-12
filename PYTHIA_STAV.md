@@ -1,4 +1,4 @@
-# Pythia – stav projektu (12. 12. 2026, 10:00)
+# Pythia – stav projektu (12. 12. 2026, 10:10)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,6 +104,12 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**12. 12. 2026 10:10 – DYNAMICKÝ KAPITÁL PRO VELIKOST POZICE (Libor „chci aby to bylo dynamické“, SW pythia-v37):**
+- Dřív: velikost = kapitál z pole × riziko % / |vstup − SL|, kapitál pevný. Nově PLAN.capMode = 'equity' (app.js capNow): kapitál = počáteční kapitál (pole přejmenováno)
+  + uzavřený P&L deníku + vybrané části otevřených obchodů − riziko otevřených a čekajících obchodů (vstup → aktuální SL, SL na vstupu = 0; PLAN.capOpenRisk).
+- Platí pro plán, Kelly, vstup z grafu (planAt) i „Realizovat“ z karty Strategie. Pod polem řádek „Velikost pozice z X = start Y ± P&L − riziko otevřených“.
+  Křivka kapitálu dál začíná na počátečním kapitálu. Uložené obchody v deníku se nepřepočítávají (velikost se fixuje při potvrzení). 'fixed' = staré chování.
+
 **12. 12. 2026 10:00 – PLÁN: VSTUP POSUNUTÝ PRO VÝHODNÉ R:R (Libor „RR by mělo být výhodné“, SW pythia-v36):**
 - Vstup z ATR + SL za strukturou dával R:R < 1,5. Nově (computePlan): když vstup není u úrovně a SL je za úrovní/swingem, limit se posune blíž ke struktuře
   tak, aby R:R k cíli 1 = PLAN.targetRR (2): vstup = (TP1 + 2 × SL) / 3, nejdál 0,3 % před úrovní/swingem, nikdy za aktuální cenu. x.rrAdj.
