@@ -137,3 +137,46 @@ B = maker 0,02 % / taker 0,05 %, C = B + funding, D = C + vstup o 1 h později (
 Závěr: poplatky maker/taker skoro nic nemění, funding stojí 0,01–0,035 R na obchod. Hierarchii výrazně škodí hodinové zpoždění (limit u EMA20 nestihne první dotyk),
 hlavně v historii do 2023 (Ø R 0,56 → 0,36); od 2023 je dopad malý. Donchianu zpoždění skoro nevadí. Rychlejší spouštění bota (cron-job.org) by pomohlo hlavně hierarchii.
 Pozn.: detekce patternů od 9. 12. čeká na potvrzení pivotu → edge tabulky výše jsou ze starší verze (s pohledem do budoucnosti), přepočítat.
+
+## RSI a Fibonacci (12. 12. 2026, tools/fib-rsi-lab.mjs, GitHub Actions, větev lab-fib)
+Data Binance 4H 17. 8. 2017 – 12. 12. 2026 (20 410 svíček), 1D a 1W složené ze 4H, 1H pro zpoždění, funding od 2019. Výstup: lab-results/fib-rsi-lab.txt ve větvi lab-fib.
+
+### A) RSI(14) události (analyze, PAR[tf].rsi) – edge = výnos ve směru signálu minus náhodná svíčka, t = t-statistika
+| TF | Signál | n | Úspěšnost 7 sv. | Edge 7 sv. (t) | Edge 30 sv. (t) | Edge 7 do 2023 / od 2023 |
+|---|---|---|---|---|---|---|
+| 1D | RSI z překoupení ↓ | 44 | 41 % | −1,9 % (−1,5) | −7,4 % (−2,0) | −2,5 % / −1,0 % |
+| 1D | RSI z přeprodání ↑ | 27 | 50 % | +0,3 % (0,2) | −1,9 % | −0,6 % / +1,9 % |
+| 1D | RSI divergence ↓ | 11 | 45 % | −1,5 % | −19 % (−2,3) | málo dat |
+| 1D | RSI divergence ↑ | 11 | 45 % | −0,7 % | −3,7 % | málo dat |
+| 4H | RSI z přeprodání ↑ | 177 | 50 % | +0,2 % (0,5) | 0,0 % | +0,2 % / +0,2 % |
+| 4H | RSI z překoupení ↓ | 228 | 45 % | −0,4 % (−1,5) | −0,2 % | −0,5 % / −0,2 % |
+| 4H | RSI divergence ↓ | 86 | 50 % | +0,1 % | −0,5 % | +0,6 % / −0,5 % |
+| 4H | RSI divergence ↑ | 67 | 60 % | −0,2 % | −1,5 % (−1,6) | −0,4 % / +0,2 % |
+1W: všechny < 15 výskytů → nevyhodnocovat.
+
+Závěr: RSI jako signál otočky edge nemá. Výstup z překoupení na 1D je spíš momentum (cena pak dál roste) – sedí s tím, že BTC v trendu drží RSI v extrému dlouho.
+Medvědí divergence 1D 30 d −19 % je jen 11 případů. → RSI jen informace (pásmo v grafu, události, karta Edge), do skóre / hierarchie / bota NE.
+
+### B) Drží fib návraty líp než jiné poměry? (první dotyk úrovně posledního pohybu, odraz o 1 ATR dřív než průraz o 1 ATR, náhoda ~50 %)
+| TF | FIB 0,382 / 0,5 / 0,618 / 0,786 | Kontrola 0,3 / 0,45 / 0,55 / 0,7 / 0,85 | Rozdíl (z) |
+|---|---|---|---|
+| 1D | 41,9 % (n 148) | 47,2 % (n 231) | −5,3 p. b. (−1,0) |
+| 4H | 45,7 % (n 1 222) | 47,5 % (n 1 610) | −1,8 p. b. (−1,0) |
+1D se shodou s úrovní R/S: FIB 41,9 % (n 43) vs. kontrola 37,7 % (n 61); bez shody FIB 41,9 % vs. kontrola 50,6 %.
+Závěr: fib úrovně nedrží líp než libovolné poměry (spíš hůř, ale v rámci šumu) a shoda s R/S nepomáhá.
+
+### C) Fib extenze jako cíl (pohyb zmrazený při návratu na 0,382; otočka o 1 ATR dřív než pokračování o 1 ATR)
+1D FIB 45,8 % (n 24) vs. kontrola 38,5 % (n 52), z 0,6 · 4H FIB 35,6 % (n 225) vs. kontrola 35,9 % (n 504). → extenze nejsou lepší cíl → PLAN.fibTarget = false.
+
+### D) Hierarchie – vstup limitem (maker/taker + funding + zpoždění 1 h)
+| Varianta | obch./rok | Úsp. | Ø R | PF | do 2023 PF | od 2023 PF |
+|---|---|---|---|---|---|---|
+| Limit u EMA20 (dnes) | 15,9 | 43 % | +0,37 | **1,59** | 1,57 | 1,62 |
+| Fib 0,382 (pohyb 60 sv.) | 12,4 | 32 % | −0,11 | 0,85 | 0,84 | 0,87 |
+| Fib 0,5 (60 sv.) | 9,8 | 40 % | −0,01 | 0,98 | 0,85 | 1,15 |
+| Fib 0,618 (60 sv.) | 7,6 | 43 % | +0,19 | 1,30 | 1,38 | 1,22 |
+| Fib 0,5 (30 sv.) | 13,6 | 41 % | −0,01 | 0,98 | 0,99 | 0,96 |
+| EMA20 jen ve fib zóně 0,382–0,618 | 3,8 | 46 % | +0,13 | 1,21 | 0,77 | 2,17 |
+| Totéž, pohyb 30 sv. | 9,5 | 38 % | +0,15 | 1,22 | 0,80 | 1,91 |
+Závěr: všechny fib varianty jsou horší než dnešní limit u EMA20. „EMA20 ve fib zóně“ je od 2023 dobrá, ale před 2023 ztrátová → nestabilní, nepoužít.
+Kontrola: dnešní varianta PF 1,59 = stejně jako cost-lab varianta D (9. 12.) → změny v kódu hierarchii nezměnily.

@@ -6,6 +6,8 @@ import { nearLevels } from './analysis.js';
 // @n8n-start
 // Úrovně pro plán = důležité úrovně + neprolomené swingy (A.swings z analyze, PAR[tf].swb)
 export const planLevels = A => A.levels.concat(A.swings || []);
+// Fibonacciho extenze posledního pohybu pro cíle plánu (A.fib z analyze)
+export const planExt = A => A.fib ? A.fib.lv.filter(x => x.ext) : [];
 
 // Dosah úrovní pro plán: běžně min(maxLevelAtr × ATR, maxLevelPct × ceny), ale nikdy méně než náhradní ATR vzdálenost –
 // úroveň bližší než náhradní výpočet z ATR se nesmí zahodit (při vysoké volatilitě to dřív dělalo nesmysly).
@@ -34,19 +36,22 @@ export function slBeyond(levels, L, entry, sl, atr, first = 0) {
 }
 
 // Cíle: úrovně za cenou ref ve směru obchodu do vzdálenosti reach; cíl se dává PŘED úroveň (o PLAN.zone / 3), ne za ni.
-// Bez úrovně v dosahu = ref ± fallbackAtr × ATR, ale nikdy za nejbližší úroveň (pak před ni). Vrací { tp1, tp2, a1, a2 } (a = úroveň nebo null = z ATR).
-export function planTargets(levels, L, ref, entry, atr, reach) {
+// Bez úrovně v dosahu = Fibonacciho extenze (ext = [{ r, p }], PLAN.fibTarget) ve vzdálenosti aspoň ½ náhradního kroku a nejvýš 2 × dosah, jinak ref ± fallbackAtr × ATR;
+// nikdy ale za nejbližší úroveň (pak před ni). Vrací { tp1, tp2, a1, a2, f1, f2 } (a = úroveň / extenze nebo null = z ATR, f = poměr extenze nebo null).
+export function planTargets(levels, L, ref, entry, atr, reach, ext = []) {
   const [f1, f2] = PLAN.fallbackAtr, sg = L ? 1 : -1, z = PLAN.zone / 3, front = v => v * (1 - sg * z);
   const nx = levels.filter(l => L ? l.p > ref && l.p > entry * (1 + PLAN.zone) : l.p < ref && l.p < entry * (1 - PLAN.zone)).sort((a, b) => sg * (a.p - b.p));
+  const ex = PLAN.fibTarget ? (ext || []).filter(x => L ? x.p > ref : x.p < ref).sort((a, b) => sg * (a.p - b.p)) : [];
   const pick = (base, dist, after) => {
     const lv = nx.filter(l => sg * (l.p - after) > 0);
-    if (lv[0] && Math.abs(lv[0].p - ref) <= reach) return { tp: front(lv[0].p), a: lv[0].p };
-    const tp = base + sg * dist;
-    return lv[0] && sg * (tp - front(lv[0].p)) > 0 ? { tp: front(lv[0].p), a: lv[0].p } : { tp, a: null };
+    if (lv[0] && Math.abs(lv[0].p - ref) <= reach) return { tp: front(lv[0].p), a: lv[0].p, f: null };
+    const fx = ex.find(x => sg * (x.p - after) > 0 && sg * (x.p - base) >= dist / 2 && Math.abs(x.p - ref) <= 2 * reach);
+    const tp = fx ? front(fx.p) : base + sg * dist;
+    return lv[0] && sg * (tp - front(lv[0].p)) > 0 ? { tp: front(lv[0].p), a: lv[0].p, f: null } : fx ? { tp, a: fx.p, f: fx.r } : { tp, a: null, f: null };
   };
   const t1 = pick(ref, f1 * atr, ref);
   const t2 = pick(t1.tp, (f2 - f1) * atr, t1.a ?? t1.tp);
-  return { tp1: t1.tp, tp2: t2.tp, a1: t1.a, a2: t2.a };
+  return { tp1: t1.tp, tp2: t2.tp, a1: t1.a, a2: t2.a, f1: t1.f, f2: t2.f };
 }
 
 // bias = preferovaná strana (1 / −1 / 0 = čekat / null = podle MA200), src = odkud bias je ('skóre' | 'hierarchie') – jen pro popisky
@@ -61,7 +66,7 @@ export function computePlan(A, candles, cap, riskPct, bias = null, src = 'skóre
     const ref = L ? below[0] : above[0], lvl = ref ? ref.p : p + (L ? -1 : 1) * f1 * atr, inZone = Math.abs(p / lvl - 1) < PLAN.zone;
     let entry = inZone ? p : (L ? lvl * 1.003 : lvl * 0.997), rrAdj = false;
     const S = slBeyond(LV, L, entry, L ? lvl - PLAN.slAtr * atr : lvl + PLAN.slAtr * atr, atr, ref ? 0 : PLAN.maxLevelPct * lvl), sl = S.sl;
-    const T = planTargets(LV, L, p, entry, atr, R.tp), tp1 = T.tp1, tp2 = T.tp2, rrOf = e => (L ? tp1 - e : e - tp1) / Math.abs(e - sl);
+    const T = planTargets(LV, L, p, entry, atr, R.tp, planExt(A)), tp1 = T.tp1, tp2 = T.tp2, rrOf = e => (L ? tp1 - e : e - tp1) / Math.abs(e - sl);
     // Vstup z ATR a SL za strukturou → R:R bývá slabé. Limit se posune blíž ke struktuře tak, aby R:R k cíli 1 = PLAN.targetRR,
     // nejdál ale k úrovni / swingu, za kterým je SL (0,3 % před ním). Jen zlepšení, nikdy za aktuální cenu.
     if (!ref && S.at != null && rrOf(entry) < PLAN.targetRR) {
@@ -71,7 +76,7 @@ export function computePlan(A, candles, cap, riskPct, bias = null, src = 'skóre
     }
     const d = Math.abs(entry - sl), qty = cap * risk / d, notional = qty * entry;
     return { L, entry, sl, tp1, tp2, qty, notional, lev: notional / cap, rr: rrOf(entry), risk: cap * risk, how: inZone && !rrAdj ? 'tržně teď' : 'limitní příkaz',
-      atrEntry: !ref, rrAdj, basis: { entry: ref ? ref.p : null, sl: S.at ?? (ref ? ref.p : null), tp1: T.a1, tp2: T.a2 } };
+      atrEntry: !ref, rrAdj, basis: { entry: ref ? ref.p : null, sl: S.at ?? (ref ? ref.p : null), tp1: T.a1, tp2: T.a2, f1: T.f1, f2: T.f2 } };
   };
   const plans = [mk(true), mk(false)];
   const pick = bias === 0 ? null : plans.find(x => x.L === bull && x.rr >= PLAN.minRR) || null;
@@ -124,8 +129,8 @@ export function planAt(A, candles, cap, riskPct, lvl, L) {
   const inZone = Math.abs(p / lvl - 1) < PLAN.zone, entry = inZone ? p : lvl;
   const sl0 = L ? Math.min(entry, lvl) * (1 - PLAN.zone / 3) - PLAN.slAtr * atr : Math.max(entry, lvl) * (1 + PLAN.zone / 3) + PLAN.slAtr * atr;
   const LV = planLevels(A), S = slBeyond(LV, L, entry, sl0, atr), sl = S.sl;
-  const T = planTargets(LV, L, entry, entry, atr, planReach(atr, entry).tp), tp1 = T.tp1, tp2 = T.tp2;
+  const T = planTargets(LV, L, entry, entry, atr, planReach(atr, entry).tp, planExt(A)), tp1 = T.tp1, tp2 = T.tp2;
   const d = Math.abs(entry - sl), qty = cap * riskPct / 100 / d, notional = qty * entry;
   return { L, entry, sl, tp1, tp2, qty, notional, lev: notional / cap, rr: Math.abs(tp1 - entry) / d, risk: cap * riskPct / 100, how: inZone ? 'tržně teď' : 'limitní příkaz',
-    atrEntry: false, basis: { entry: lvl, sl: S.at ?? lvl, tp1: T.a1, tp2: T.a2 } };
+    atrEntry: false, basis: { entry: lvl, sl: S.at ?? lvl, tp1: T.a1, tp2: T.a2, f1: T.f1, f2: T.f2 } };
 }

@@ -1,4 +1,4 @@
-# Pythia – stav projektu (12. 12. 2026, 10:10)
+# Pythia – stav projektu (12. 12. 2026, 16:45)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,6 +104,21 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**12. 12. 2026 16:45 – RSI + FIBONACCI (Libor „přidej všechny a udělej test“, SW pythia-v38):**
+- GRAF: RSI(14) pásmo pod svíčkami (vlastní osa 0–100, čáry 30 / 50 / 70, RSIV v configu), Fibonacci posledního pohybu (fibLeg, PAR[tf].fib: okno 120 svíček 4H/1D,
+  104 1W; návraty 0,382–0,786 + extenze 1,272 / 1,618, růžově, FIB v configu; ořízne se nad RSI pásmem). Přepínače „RSI“ a „Fibonacci“.
+  „Co teď graf říká“: hodnota RSI a mezi kterými fib úrovněmi je cena + shoda s úrovní. Detail svíčky ukazuje RSI.
+- ÚROVNĚ: R/S nebo swing do PAR.cl × fib.tag (0,5) od fib návratu má popisek „+fib“ (graf, řádek pod plánem). Zónu NEzesiluje (test níž).
+- UDÁLOSTI (analyze, @n8n): RSI z přeprodání ↑ / z překoupení ↓ (návrat přes 30 / 70), RSI divergence ↑ / ↓ (dva potvrzené pivoty, značka až po potvrzení – bez pohledu
+  do budoucnosti, ověřeno). imp 3 → seznam + malá značka + karta Edge, ne upozornění, skóre, hierarchie ani bot.
+- PLÁN: planTargets umí cíl z fib extenze místo náhradního ATR (PLAN.fibTarget) – po testu VYPNUTO. Hierarchie umí h4.entry 'fib' / 'emafib' – jen laboratoř, výchozí 'limit'.
+- TEST (tools/fib-rsi-lab.mjs, GitHub Actions, detail v EDGE_VYSLEDKY.md): RSI události bez edge (1D výstup z překoupení = spíš momentum nahoru); fib návraty drží
+  hůř než kontrolní poměry (1D 42 vs. 47 %), shoda s R/S nepomáhá; extenze nejsou lepší cíl; fib vstup v hierarchii horší než EMA20 (PF 0,85–1,30 vs. 1,59).
+  → RSI a Fibonacci zůstávají jen jako informace v grafu. Hierarchie a bot beze změny (kontrolní PF 1,59 = cost-lab D).
+- Ověřeno: syntaxe, syntetické svíčky (události, fib, plán, backtest 3 variant), laboratoř s mock daty, appka headless 390 px (demo data, bez chyb kromě blokované sítě).
+  n8n přegenerováno. Živá data v appce NEOVĚŘENA (Binance z prostředí Claude nejde) → Libor zkontroluje na iPhonu RSI pásmo a fib čáry na 4H / 1D / 1W.
+- Větev lab-fib (laboratoř + výsledky) zůstává jako archiv, do main nejde workflow lab.yml.
+
 **12. 12. 2026 10:10 – DYNAMICKÝ KAPITÁL PRO VELIKOST POZICE (Libor „chci aby to bylo dynamické“, SW pythia-v37):**
 - Dřív: velikost = kapitál z pole × riziko % / |vstup − SL|, kapitál pevný. Nově PLAN.capMode = 'equity' (app.js capNow): kapitál = počáteční kapitál (pole přejmenováno)
   + uzavřený P&L deníku + vybrané části otevřených obchodů − riziko otevřených a čekajících obchodů (vstup → aktuální SL, SL na vstupu = 0; PLAN.capOpenRisk).
