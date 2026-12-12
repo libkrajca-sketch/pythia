@@ -59,12 +59,19 @@ export function computePlan(A, candles, cap, riskPct, bias = null, src = 'skóre
   const bull = bias != null ? bias > 0 : A.m200[i] ? p > A.m200[i] : A.m50[i] ? p > A.m50[i] : true;
   const mk = L => {
     const ref = L ? below[0] : above[0], lvl = ref ? ref.p : p + (L ? -1 : 1) * f1 * atr, inZone = Math.abs(p / lvl - 1) < PLAN.zone;
-    const entry = inZone ? p : (L ? lvl * 1.003 : lvl * 0.997);
+    let entry = inZone ? p : (L ? lvl * 1.003 : lvl * 0.997), rrAdj = false;
     const S = slBeyond(LV, L, entry, L ? lvl - PLAN.slAtr * atr : lvl + PLAN.slAtr * atr, atr, ref ? 0 : PLAN.maxLevelPct * lvl), sl = S.sl;
-    const T = planTargets(LV, L, p, entry, atr, R.tp), tp1 = T.tp1, tp2 = T.tp2;
+    const T = planTargets(LV, L, p, entry, atr, R.tp), tp1 = T.tp1, tp2 = T.tp2, rrOf = e => (L ? tp1 - e : e - tp1) / Math.abs(e - sl);
+    // Vstup z ATR a SL za strukturou → R:R bývá slabé. Limit se posune blíž ke struktuře tak, aby R:R k cíli 1 = PLAN.targetRR,
+    // nejdál ale k úrovni / swingu, za kterým je SL (0,3 % před ním). Jen zlepšení, nikdy za aktuální cenu.
+    if (!ref && S.at != null && rrOf(entry) < PLAN.targetRR) {
+      const want = (tp1 + PLAN.targetRR * sl) / (1 + PLAN.targetRR), lim = L ? S.at * 1.003 : S.at * 0.997;
+      const e = L ? Math.max(want, lim) : Math.min(want, lim);
+      if (L ? e < entry && e < p : e > entry && e > p) { entry = e; rrAdj = true; }
+    }
     const d = Math.abs(entry - sl), qty = cap * risk / d, notional = qty * entry;
-    return { L, entry, sl, tp1, tp2, qty, notional, lev: notional / cap, rr: (L ? tp1 - entry : entry - tp1) / d, risk: cap * risk, how: inZone ? 'tržně teď' : 'limitní příkaz',
-      atrEntry: !ref, basis: { entry: ref ? ref.p : null, sl: S.at ?? (ref ? ref.p : null), tp1: T.a1, tp2: T.a2 } };
+    return { L, entry, sl, tp1, tp2, qty, notional, lev: notional / cap, rr: rrOf(entry), risk: cap * risk, how: inZone && !rrAdj ? 'tržně teď' : 'limitní příkaz',
+      atrEntry: !ref, rrAdj, basis: { entry: ref ? ref.p : null, sl: S.at ?? (ref ? ref.p : null), tp1: T.a1, tp2: T.a2 } };
   };
   const plans = [mk(true), mk(false)];
   const pick = bias === 0 ? null : plans.find(x => x.L === bull && x.rr >= PLAN.minRR) || null;

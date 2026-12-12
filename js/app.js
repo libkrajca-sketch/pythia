@@ -182,7 +182,7 @@ function basisNote(x) {
   const b = x.basis; if (!b) return '';
   const sw = v => (A.swings || []).some(l => l.p === v) ? ' (swing)' : '';
   const part = (lbl, v, pre) => lbl + ' ' + (v != null ? pre + ' ' + usd(v) + sw(v) : 'z ATR');
-  return '<p class="note' + (x.atrEntry ? ' warn' : '') + '" style="margin:6px 0 0">' + (x.atrEntry ? 'Vstup z ATR – v dosahu není úroveň' : part('Vstup', b.entry, 'u')) +
+  return '<p class="note' + (x.atrEntry && !x.rrAdj ? ' warn' : '') + '" style="margin:6px 0 0">' + (x.rrAdj ? 'Vstup posunut ke struktuře pro R:R ' + String(PLAN.targetRR).replace('.', ',') : x.atrEntry ? 'Vstup z ATR – v dosahu není úroveň' : part('Vstup', b.entry, 'u')) +
     ' · ' + part('SL', b.sl, 'za') + ' · ' + part('Cíl 1', b.tp1, 'před') + ' · ' + part('Cíl 2', b.tp2, 'před') + '</p>';
 }
 function alertsUI() {

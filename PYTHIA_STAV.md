@@ -1,4 +1,4 @@
-# Pythia – stav projektu (12. 12. 2026, 09:50)
+# Pythia – stav projektu (12. 12. 2026, 10:00)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -104,6 +104,12 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**12. 12. 2026 10:00 – PLÁN: VSTUP POSUNUTÝ PRO VÝHODNÉ R:R (Libor „RR by mělo být výhodné“, SW pythia-v36):**
+- Vstup z ATR + SL za strukturou dával R:R < 1,5. Nově (computePlan): když vstup není u úrovně a SL je za úrovní/swingem, limit se posune blíž ke struktuře
+  tak, aby R:R k cíli 1 = PLAN.targetRR (2): vstup = (TP1 + 2 × SL) / 3, nejdál 0,3 % před úrovní/swingem, nikdy za aktuální cenu. x.rrAdj.
+- Test (synt. 4H, swing ~51,7k, ATR ~730): Short limit 50 260, SL 52 383, TP1 46 013, R:R 2,00 (dřív vstup 48 770, R:R 0,76). Dnešní 1D Short (R:R 2,64) beze změny.
+- Řádek pod plánem: „Vstup posunut ke struktuře pro R:R 2“. Když ani u struktury R:R nevyjde, zůstává „Slabé R:R – čekat“. n8n přegenerováno.
+
 **12. 12. 2026 09:50 – SWINGY V PLÁNU OBCHODU (Libor „ano oprav“, SW pythia-v35):**
 - Problém (4H, screenshot): plán celý z ATR (vstup 49 161, SL 49 862, TP 45 621 / 44 238) – appka neviděla lokální vrchol ~51,5k (9.–10. 12.) ani dno ~44k,
   protože úroveň = shluk ≥ 2 pivotů do PAR.cl. SL tak visel uprostřed pásma pod vrcholem.
