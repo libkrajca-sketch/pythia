@@ -10,10 +10,16 @@ export const LBL = { '4h': '4H', '1d': '1D', '1w': '1W' };
 // flat = sklon „ploché“ hrany za svíčku, fit = max odchylka bodu od proložené hrany, view = počet svíček na obrazovce,
 // swb = swingy pro plán obchodu: neprolomené vrcholy / dna za posledních tolik svíček (0 = vypnuto; tenká šedá čára „sw“ v grafu)
 // sw = sweep likvidity za minimum / maximum tolika předchozích svíček (0 = vypnuto; jen karta Edge, viz analysis.js)
+// rsi = RSI a jeho události (null = vypnuto): n = délka, ob / os = překoupení / přeprodání, div = vzdálenost dvou pivotů pro divergenci [min, max] svíček,
+//   divMin = min. rozdíl RSI mezi pivoty, divZone = první pivot divergence musí mít RSI aspoň ob − divZone (medvědí) / nejvýš os + divZone (býčí), gap = min. svíček mezi stejnými událostmi
+// fib = automatický Fibonacci z posledního pohybu (null = vypnuto): bars = okno, ve kterém se hledá maximum a minimum pohybu, minLegAtr = pohyb menší než tolik ATR se nekreslí,
+//   ret = úrovně návratu, ext = extenze (cíle ve směru pohybu), tag = úroveň do tag × cl od fib návratu se označí „+fib“
+const RSIP = { n: 14, ob: 70, os: 30, div: [5, 60], divMin: 3, divZone: 10, gap: 10 };
+const FIBP = { ret: [0.382, 0.5, 0.618, 0.786], ext: [1.272, 1.618], minLegAtr: 3, tag: 0.5 };
 export const PAR = {
-  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150, sw: 60, swb: 60 },
-  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300, sw: 60, swb: 60 },
-  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260, sw: 60, swb: 40 }
+  '4h': { cl: 0.010, rng: 0.05, neck: 0.03, flat: 0.0004, fit: 0.012, view: 150, sw: 60, swb: 60, rsi: RSIP, fib: { ...FIBP, bars: 120 } },
+  '1d': { cl: 0.018, rng: 0.09, neck: 0.05, flat: 0.0008, fit: 0.02,  view: 300, sw: 60, swb: 60, rsi: RSIP, fib: { ...FIBP, bars: 120 } },
+  '1w': { cl: 0.030, rng: 0.18, neck: 0.10, flat: 0.003,  fit: 0.04,  view: 260, sw: 60, swb: 40, rsi: RSIP, fib: { ...FIBP, bars: 104 } }
 };
 
 // Plán obchodu (doladíme)
@@ -23,7 +29,8 @@ export const PAR = {
 // fallbackAtr = když nad/pod cenou chybí historická úroveň (nové maximum/minimum), cíle se vezmou jako cena ± násobek ATR
 // biasFrom = odkud plán bere preferovanou stranu: 'mtf' (hierarchie 1W → 1D → 4H; čekat = žádný preferovaný) nebo 'score' (Pythia skóre)
 // clickSnap = ťuknutí do grafu do této vzdálenosti od úrovně (podíl ceny) se přichytí k úrovni
-export const PLAN = { capMode: 'equity', capOpenRisk: true, biasFrom: 'mtf', clickSnap: 0.02, minRR: 1.5, targetRR: 2, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
+// fibTarget = když v dosahu není úroveň, cíl se místo náhradního ATR vezme z Fibonacciho extenze (1,272 / 1,618) posledního pohybu, je-li rozumně daleko
+export const PLAN = { fibTarget: true, capMode: 'equity', capOpenRisk: true, biasFrom: 'mtf', clickSnap: 0.02, minRR: 1.5, targetRR: 2, zone: 0.015, slAtr: 0.6, fallbackAtr: [2, 3.5], maxLevelAtr: 3, maxLevelPct: 0.12, riskOptions: [0.5, 1, 2], defaultCap: 5000, defaultRisk: 1 };
 
 // Značky v grafu: popisek jen u důležitých nebo čerstvých, ostatní jen symbol
 // recentBars = kolik posledních svíček má popisky (imp >= recentMinImp), starší jen imp >= oldMinImp (6 = starší bez popisků)
@@ -44,6 +51,12 @@ export const PATTERNS = { rgb: '232,236,243', width: 1.5, fillAlpha: 0.08, recen
 // Úrovně: barva čar; počet dotyků pro střední (2 px) a silnou (3 px) čáru
 // zoneRgb / zoneAlpha = pásmo kolem úrovně (šířka = PAR[tf].cl), silnější úroveň = sytější pásmo
 export const LEVELS = { swingColor: 'rgba(141,151,170,.75)', color: 'rgba(247,147,26,.85)', midTouches: 3, strongTouches: 4, roundStep: 5000, zoneRgb: '247,147,26', zoneAlpha: [0.12, 0.19, 0.28] };
+
+// RSI pásmo pod svíčkami (vlastní osa 0–100): height = podíl výšky grafu, color = čára RSI, guide = čáry překoupení / přeprodání (PAR[tf].rsi.ob / os)
+export const RSIV = { height: 0.2, color: '#e8ecf3', guide: 'rgba(141,151,170,.55)' };
+
+// Fibonacci v grafu: rgb = barva čar, alpha = průhlednost úrovní návratu, extAlpha = extenzí, fontPx = popisky. Úroveň R/S do PAR[tf].cl od fib návratu = „+fib“ (sytější zóna).
+export const FIB = { rgb: '244,114,182', alpha: 0.55, extAlpha: 0.4, fontPx: 10 };
 
 // Volume profile (objem podle ceny) za viditelnou část grafu: bins = počet pásem, widthPct = max. šířka (podíl šířky grafu),
 // alpha = průhlednost, poc = barva pásma s největším objemem (Point of Control)
@@ -114,6 +127,8 @@ export const BOT = { enabled: true, mode: 'mtf', cap: 1000, tf: '1d', maxRiskPct
 // h4.hours = [od, do) UTC hodiny, kdy smí vzniknout vstupní signál (např. [7, 21] = EU + US seance); bez klíče = kdykoli.
 // h4.entry: 'confirm' = vstup po potvrzující svíčce (tržně), 'limit' = limitní příkaz u EMA[0] + touch, platí do další 4H svíčky
 //    (od 6. 12. 2026 'limit': backtest +47 R / PF 1,72 místo +35 R / 1,57, lepší v obou polovinách historie i ve walk-forward).
+//    Laboratoř (tools/fib-rsi-lab.mjs): 'fib' = limit na Fibonacciho návratu h4.fib.r posledního 4H pohybu (h4.fib.bars svíček, musí být ve směru obchodu),
+//    'emafib' = limit u EMA[0] jen když EMA leží ve fib zóně h4.fib.zone (± tol). Výchozí zůstává 'limit'.
 // sides: 'long' = Short vypnutý (Short v backtestu Ø +0,04 R – zatím ponechán, rozhodnou paper výsledky).
 // lvl: filtr úrovní – on = nevstupovat, když denní úroveň (analyze, posledních bars dní) leží mezi vstupem a cílem 1 (backtest: bez přínosu → vypnuto).
 // fund: filtr fundingu (8h sazba, průměr za days dní) – Short se neotevře, když je průměr < minShort (přeplněné shorty → squeeze;
@@ -127,7 +142,8 @@ export const MTF = {
   sides: 'both',
   w: { ema: [20, 50] },
   d: { ema: [20, 50], adxTrend: 20, adxRange: 15, volExtreme: 0.95, volLook: 365 },
-  h4: { entry: 'limit', ema: [20, 50], touch: 0.003, pullBars: 6, align: true, rsiLong: [40, 70], rsiShort: [30, 60], slAtr: 0.5, minSlAtr: 1, maxSlAtr: 4, tpR: [1.5, 3], minRR: 1 },
+  h4: { entry: 'limit', ema: [20, 50], touch: 0.003, pullBars: 6, align: true, rsiLong: [40, 70], rsiShort: [30, 60], slAtr: 0.5, minSlAtr: 1, maxSlAtr: 4, tpR: [1.5, 3], minRR: 1,
+    fib: { bars: 60, r: 0.5, zone: [0.382, 0.618], tol: 0.003, minLegAtr: 3, ret: [0.382, 0.5, 0.618, 0.786], ext: [1.272, 1.618] } },
   range: { bb: 20, bbK: 2, rsiLong: 40, rsiShort: 60 },
   risk: { full: 1, half: 0, range: 0 },
   exit: { trailAtr: 0.5, tp2: false },

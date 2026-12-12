@@ -1,5 +1,5 @@
 // Pythia – graf (TradingView Lightweight Charts v4)
-import { COL, DUR, PAR, MARKERS, PATTERNS, CHART, LEVELS, VPROFILE } from './config.js';
+import { COL, DUR, PAR, MARKERS, PATTERNS, CHART, LEVELS, VPROFILE, RSIV, FIB } from './config.js';
 import { nearLevels } from './analysis.js';
 
 const nfAxis = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
@@ -144,6 +144,41 @@ function createBackdropPrimitive() {
   };
 }
 
+/* ---------- Fibonacci: úrovně návratu a extenze posledního pohybu (od začátku pohybu doprava) ---------- */
+function createFibPrimitive() {
+  let chart = null, series = null, requestUpdate = null, F = null;
+  const nf2 = v => String(v).replace('.', ',');
+  const renderer = {
+    draw(target) {
+      if (!chart || !series || !F) return;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        ctx.save(); ctx.font = `600 ${FIB.fontPx}px Manrope, sans-serif`; ctx.textBaseline = 'bottom';
+        let x0 = chart.timeScale().logicalToCoordinate(F.i0); if (x0 == null || x0 < 0) x0 = 0;
+        const w = mediaSize.width;
+        const line = (p, a, dash, txt) => {
+          const y = series.priceToCoordinate(p); if (y == null) return;
+          ctx.strokeStyle = `rgba(${FIB.rgb},${a})`; ctx.lineWidth = 1; ctx.setLineDash(dash);
+          ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillStyle = `rgba(${FIB.rgb},${Math.min(1, a + 0.35)})`; ctx.fillText(txt, x0 + 4, y - 1);
+        };
+        // konce pohybu (0 a 1) tečkovaně, návraty čárkovaně, extenze řidčeji
+        line(F.up ? F.hi : F.lo, FIB.extAlpha, [2, 3], '0 · ' + nfAxis.format(F.up ? F.hi : F.lo));
+        line(F.up ? F.lo : F.hi, FIB.extAlpha, [2, 3], '1 · ' + nfAxis.format(F.up ? F.lo : F.hi));
+        F.lv.forEach(l => line(l.p, l.ext ? FIB.extAlpha : FIB.alpha, l.ext ? [2, 5] : [6, 4], (l.ext ? 'ext ' : 'fib ') + nf2(l.r) + ' · ' + nfAxis.format(l.p)));
+        ctx.restore();
+      });
+    }
+  };
+  const view = { renderer: () => renderer, zOrder: () => 'bottom' };
+  return {
+    attached(param) { chart = param.chart; series = param.series; requestUpdate = param.requestUpdate; },
+    detached() { chart = series = null; },
+    updateAllViews() {},
+    paneViews() { return [view]; },
+    set(f) { F = f; requestUpdate && requestUpdate(); }
+  };
+}
+
 /* ---------- Graf ---------- */
 export function createChartView(el) {
   if (!window.LightweightCharts) { el.innerHTML = '<p class="note" style="padding:20px">Knihovnu grafu se nepodařilo načíst.</p>'; return null; }
@@ -160,7 +195,13 @@ export function createChartView(el) {
   vol.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
   const lo = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
   const s50 = chart.addLineSeries({ ...lo, color: '#f7931a' }), s200 = chart.addLineSeries({ ...lo, color: '#a78bfa' });
+  // RSI ve spodním pásmu grafu: vlastní skrytá osa s pevným rozsahem 0–100, svíčky se při zapnutém RSI zvednou nad pásmo
+  const rsiS = chart.addLineSeries({ priceScaleId: 'rsi', color: RSIV.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+  rsiS.priceScale().applyOptions({ scaleMargins: { top: 1 - RSIV.height, bottom: 0.02 } });
+  let rsiLines = [];
   const pp = createPatternsPrimitive(); cs.attachPrimitive(pp);
+  const fp = createFibPrimitive(); cs.attachPrimitive(fp);
   const bp = createBackdropPrimitive(); cs.attachPrimitive(bp);
   let lvLines = [], planLines = [], tradeLines = [], tradeMarks = [], alarmLines = [], A = null, candles = [], tf = '1d', show = {}, clickCb = null;
   // klik / ťuknutí do grafu → čas svíčky a cena v místě ťuknutí
@@ -193,24 +234,36 @@ export function createChartView(el) {
     const { above, below } = nearLevels(A, candles[candles.length - 1].close);
     const w = n => n >= LEVELS.strongTouches ? 3 : n >= LEVELS.midTouches ? 2 : 1;
     // úroveň z týdenního grafu = „·1W“, kulaté číslo = tečkovaně a „○“
-    const add = (l, code) => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.color, lineWidth: l.round ? 1 : w(l.n), lineStyle: l.round ? 1 : 2, axisLabelVisible: true, title: code + (l.src ? '·1W' : l.round ? ' ○' : '') }));
+    const add = (l, code) => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.color, lineWidth: l.round ? 1 : w(l.n), lineStyle: l.round ? 1 : 2, axisLabelVisible: true, title: code + (l.src ? '·1W' : l.round ? ' ○' : '') + (l.fib ? ' +fib' : '') }));
     above.slice(0, 2).forEach((l, k) => add(l, 'R' + (k + 1)));
     below.slice(0, 2).forEach((l, k) => add(l, 'S' + (k + 1)));
     // swingy (neprolomený vrchol / dno) – jen opora plánu: tenká šedá tečkovaná „sw“, 2 nad a 2 pod cenou, a jen bližší než R2 / S2
     const p = candles[candles.length - 1].close, sw = A.swings || [];
     const up = sw.filter(l => l.p > p && (!above[1] || l.p < above[1].p)).sort((a, b) => a.p - b.p).slice(0, 2);
     const dn = sw.filter(l => l.p < p && (!below[1] || l.p > below[1].p)).sort((a, b) => b.p - a.p).slice(0, 2);
-    [...up, ...dn].forEach(l => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.swingColor, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'sw' })));
+    [...up, ...dn].forEach(l => lvLines.push(cs.createPriceLine({ price: l.p, color: LEVELS.swingColor, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'sw' + (l.fib ? ' +fib' : '') })));
   }
   // zóny kolem úrovní R1/R2/S1/S2 (kulatá čísla bez zóny) + volume profile
   function backdrop() {
     let z = [];
     if (show.lvl) {
       const { above, below } = nearLevels(A, candles[candles.length - 1].close), hw = (PAR[tf].cl) / 2;
-      z = [...above.slice(0, 2), ...below.slice(0, 2)].filter(l => !l.round).map(l => ({ lo: l.p * (1 - hw), hi: l.p * (1 + hw), a: LEVELS.zoneAlpha[l.n >= LEVELS.strongTouches ? 2 : l.n >= LEVELS.midTouches ? 1 : 0] }));
+      // úroveň ve shodě s fib návratem (+fib) = o stupeň sytější zóna
+      z = [...above.slice(0, 2), ...below.slice(0, 2)].filter(l => !l.round).map(l => ({ lo: l.p * (1 - hw), hi: l.p * (1 + hw), a: LEVELS.zoneAlpha[Math.min(2, (l.n >= LEVELS.strongTouches ? 2 : l.n >= LEVELS.midTouches ? 1 : 0) + (l.fib ? 1 : 0))] }));
     }
     bp.set(z, candles, !!show.vp);
   }
+  function rsiPane() {
+    const on = !!show.rsi && A.rsi, R = PAR[tf].rsi || { ob: 70, os: 30 };
+    rsiLines.forEach(l => rsiS.removePriceLine(l)); rsiLines = [];
+    rsiS.applyOptions({ visible: !!on });
+    cs.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: on ? RSIV.height + 0.06 : 0.1 } });
+    vol.priceScale().applyOptions({ scaleMargins: on ? { top: 0.66, bottom: RSIV.height + 0.02 } : { top: 0.84, bottom: 0 } });
+    if (!on) { rsiS.setData([]); return; }
+    rsiS.setData(candles.map((x, i) => A.rsi[i] == null ? null : { time: x.time, value: A.rsi[i] }).filter(Boolean));
+    rsiLines = [[R.ob, 'RSI ' + R.ob], [50, ''], [R.os, 'RSI ' + R.os]].map(([price, title]) => rsiS.createPriceLine({ price, color: RSIV.guide, lineWidth: 1, lineStyle: price === 50 ? 3 : 2, axisLabelVisible: false, title }));
+  }
+  function fibs() { fp.set(show.fib ? A.fib : null); }
   function patterns() {
     const last = candles.length - 1;
     pp.set(show.pat ? A.pats.filter(p => p.strong && p.end >= last - PATTERNS.recentBars) : [], last);
@@ -225,7 +278,7 @@ export function createChartView(el) {
       s50.setData(c.map((x, i) => A.m50[i] == null ? null : { time: x.time, value: A.m50[i] }).filter(Boolean));
       s200.setData(c.map((x, i) => A.m200[i] == null ? null : { time: x.time, value: A.m200[i] }).filter(Boolean));
       planLines.forEach(l => cs.removePriceLine(l)); planLines = [];
-      markers(); levels(); patterns(); backdrop();
+      markers(); levels(); patterns(); backdrop(); rsiPane(); fibs();
       const d = DUR[tf], narrow = el.clientWidth < 600 ? CHART.mobileViewFactor : 1;
       chart.timeScale().setVisibleRange({ from: c[c.length - 1].time - d * Math.round(PAR[tf].view * narrow), to: c[c.length - 1].time + d * 5 });
     },
@@ -243,7 +296,7 @@ export function createChartView(el) {
     },
     all() { chart.timeScale().fitContent(); },
     touchPan(on) { chart.applyOptions({ handleScroll: { vertTouchDrag: !!on } }); },
-    refresh(layer) { if (!A) return; if (layer === 'lvl') { levels(); backdrop(); } else if (layer === 'vp') backdrop(); else if (layer === 'pat') { patterns(); markers(); } else markers(); },
+    refresh(layer) { if (!A) return; if (layer === 'lvl') { levels(); backdrop(); } else if (layer === 'vp') backdrop(); else if (layer === 'rsi') rsiPane(); else if (layer === 'fib') fibs(); else if (layer === 'pat') { patterns(); markers(); } else markers(); },
     showPlan(x) {
       planLines.forEach(l => cs.removePriceLine(l));
       planLines = [[x.entry, '#e8ecf3', 'Vstup'], [x.sl, '#ef4444', 'SL'], [x.tp1, '#22c55e', 'TP1'], [x.tp2, '#22c55e', 'TP2']]

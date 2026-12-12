@@ -23,7 +23,7 @@ const lc1 = s => s.charAt(0).toLowerCase() + s.slice(1); // malé jen první pí
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 let tf = '1d', live = false, daily = [], candles = [], fg = {}, sentEv = [], A = null, cache = {}, stopStream = null, plans = [];
-const show = { tech: true, fund: true, sent: true, der: true, lvl: true, pat: true, trd: true, vp: true };
+const show = { tech: true, fund: true, sent: true, der: true, lvl: true, pat: true, trd: true, vp: true, rsi: true, fib: true };
 const view = createChartView($('chart'));
 const alerts = createAlerts(toast);
 const journal = createJournal(() => sync && sync.changed());
@@ -140,6 +140,19 @@ function say() {
   if (above[0]?.round || above[0]?.src) out.push('Nad cenou není úroveň z ' + LBL[tf] + ' dat – doplněno z týdenního grafu / kulatých čísel.');
   below.slice(0, 2).forEach((l, k) => out.push(lvl(l, 'S' + (k + 1), false)));
   if (below[0]?.round || below[0]?.src) out.push('Cena je pod rozsahem ' + LBL[tf] + ' dat (nové minimum) – úrovně pod ní jsou z týdenního grafu / kulatých čísel.');
+  // RSI a Fibonacci posledního pohybu
+  const R = PAR[tf].rsi, rv = A.rsi && A.rsi[i];
+  if (R && rv != null) out.push('RSI ' + R.n + ': ' + Math.round(rv) + (rv >= R.ob ? ' – překoupení (v silném trendu může vydržet dlouho).' : rv <= R.os ? ' – přeprodání (v silném trendu může vydržet dlouho).' : rv >= 50 ? ' – mírně v rukou kupců.' : ' – mírně v rukou prodejců.'));
+  const F = A.fib;
+  if (F) {
+    const f2 = v => String(v).replace('.', ','), ret = F.lv.filter(x => !x.ext).sort((a, b) => a.r - b.r), pts = [{ r: 0, p: F.up ? F.hi : F.lo }, ...ret, { r: 1, p: F.up ? F.lo : F.hi }];
+    let where = '';
+    for (let k = 0; k < pts.length - 1; k++) { const a = pts[k], b = pts[k + 1]; if (p <= Math.max(a.p, b.p) && p >= Math.min(a.p, b.p)) { where = 'cena mezi ' + f2(a.r) + ' (' + usd(a.p) + ') a ' + f2(b.r) + ' (' + usd(b.p) + ')'; break; } }
+    if (!where) where = F.up ? (p > F.hi ? 'cena nad koncem pohybu' : 'cena pod začátkem pohybu – pohyb zcela smazán') : (p < F.lo ? 'cena pod koncem pohybu' : 'cena nad začátkem pohybu – pohyb zcela smazán');
+    const fl = A.levels.concat(A.swings || []).filter(l => l.fib).sort((a, b) => Math.abs(a.p - p) - Math.abs(b.p - p))[0];
+    out.push('Fibonacci posledního ' + (F.up ? 'růstu' : 'poklesu') + ' ' + usd(F.up ? F.lo : F.hi) + ' → ' + usd(F.up ? F.hi : F.lo) + ' (' + tstr(candles[F.i0].time) + ' – ' + tstr(candles[F.i1].time) + '): ' + where + '.' +
+      (fl ? ' Shoda s úrovní: ' + usd(fl.p) + ' ≈ fib ' + f2(fl.fib) + '.' : ''));
+  }
   const fm = A.ev.filter(e => e.kind === 'forming').pop();
   if (fm) out.push('Právě se tvoří: ' + lc1(fm.title.replace(' – tvoří se', '')) + '. ' + fm.txt);
   const lt = A.ev.filter(e => e.layer === 'tech' && e.imp >= 4 && e.kind !== 'forming').pop();
@@ -192,10 +205,11 @@ function plan() {
 // Z čeho plán vychází: úroveň (cena) nebo náhradní výpočet z ATR. Vstup z ATR = žlutě (bez opory v grafu).
 function basisNote(x) {
   const b = x.basis; if (!b) return '';
-  const sw = v => (A.swings || []).some(l => l.p === v) ? ' (swing)' : '';
-  const part = (lbl, v, pre) => lbl + ' ' + (v != null ? pre + ' ' + usd(v) + sw(v) : 'z ATR');
+  const f2 = v => String(v).replace('.', ',');
+  const sw = v => { const l = A.levels.concat(A.swings || []).find(x => x.p === v); return (l && l.swing ? ' (swing)' : '') + (l && l.fib ? ' +fib ' + f2(l.fib) : ''); };
+  const part = (lbl, v, pre, f) => lbl + ' ' + (v != null ? pre + (f ? ' fib ext ' + f2(f) + ' ' : ' ') + usd(v) + (f ? '' : sw(v)) : 'z ATR');
   return '<p class="note' + (x.atrEntry && !x.rrAdj ? ' warn' : '') + '" style="margin:6px 0 0">' + (x.rrAdj ? 'Vstup posunut ke struktuře pro R:R ' + String(PLAN.targetRR).replace('.', ',') : x.atrEntry ? 'Vstup z ATR – v dosahu není úroveň' : part('Vstup', b.entry, 'u')) +
-    ' · ' + part('SL', b.sl, 'za') + ' · ' + part('Cíl 1', b.tp1, 'před') + ' · ' + part('Cíl 2', b.tp2, 'před') + '</p>';
+    ' · ' + part('SL', b.sl, 'za') + ' · ' + part('Cíl 1', b.tp1, 'před', b.f1) + ' · ' + part('Cíl 2', b.tp2, 'před', b.f2) + '</p>';
 }
 function alertsUI() {
   const P = alerts.prefs();
@@ -214,6 +228,7 @@ const LAYER = { tech: 'Technika', fund: 'Fundament', sent: 'Sentiment', der: 'De
 // Obecný výklad podle typu značky (konkrétní čísla jsou v txt události)
 const MEANING = {
   cross: 'Křížení klouzavých průměrů ukazuje změnu střednědobého trendu. Je pomalé – často přijde až po velké části pohybu.',
+  rsi: 'RSI (14) měří sílu posledních pohybů na stupnici 0–100. Návrat z extrému = RSI opustilo pásmo pod 30 / nad 70. Divergence = cena udělala nový vrchol / dno, ale RSI ne – impuls slábne. V silném trendu BTC zůstává RSI v extrému dlouho, proto samo o sobě není vstupní signál; edge viz karta Edge.',
   sweep: 'Knot za minimum / maximum posledních svíček a close zpět – trh „vybral“ stopky (likviditu) za úrovní. Na historii BTC to otočku nepotvrzuje (po sweepu minima cena spíš dál klesala); edge viz karta Edge.',
   breakout: 'Close mimo rozsah posledních 60 svíček. Trh opustil dosavadní pásmo; důležité je, jestli se cena nad/pod úrovní udrží (retest).',
   pattern: 'Formace se uzavřela průrazem. Cíl se odhaduje podle výšky formace; neplatnost = návrat zpět do formace.',
@@ -247,7 +262,7 @@ function showDetail({ t, price: px }) {
       '<dl class="kv2"><dt>Edge</dt><dd>' + esc(edgeLine(e.group)) + '</dd>' +
       (since != null ? '<dt>Od signálu</dt><dd class="' + (since * (e.dir || 1) >= 0 ? 'up' : 'dn') + '">' + pct(since) + ' (close ' + usd(ci.close) + ' → ' + usd(p) + ')</dd>' : '') + '</dl></div>';
   }).join('');
-  else if (c) h = '<div><h3>Svíčka ' + tstr(t) + '</h3><dl class="kv2"><dt>Open</dt><dd>' + usd(c.open) + '</dd><dt>High / Low</dt><dd>' + usd(c.high) + ' / ' + usd(c.low) + '</dd><dt>Close</dt><dd>' + usd(c.close) + ' (' + pct((c.close / c.open - 1) * 100) + ')</dd></dl><p class="note">Na této svíčce není žádná značka.</p></div>';
+  else if (c) h = '<div><h3>Svíčka ' + tstr(t) + '</h3><dl class="kv2"><dt>Open</dt><dd>' + usd(c.open) + '</dd><dt>High / Low</dt><dd>' + usd(c.high) + ' / ' + usd(c.low) + '</dd><dt>Close</dt><dd>' + usd(c.close) + ' (' + pct((c.close / c.open - 1) * 100) + ')</dd>' + (A.rsi && A.rsi[candles.indexOf(c)] != null ? '<dt>RSI</dt><dd>' + Math.round(A.rsi[candles.indexOf(c)]) + '</dd>' : '') + '</dl><p class="note">Na této svíčce není žádná značka.</p></div>';
   const ap = px && px > 0 ? Math.round(px / 10) * 10 : null;
   // vstup z grafu: přichytit k nejbližší úrovni (do PLAN.clickSnap), jinak cena ťuknutí
   let trade = '';
@@ -765,7 +780,7 @@ async function boot() {
 
 /* ---------- události UI ---------- */
 document.querySelectorAll('.tf').forEach(b => b.onclick = () => { if (b.dataset.tf !== tf && daily.length) setTF(b.dataset.tf); });
-document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat', 'vp'].includes(l)) events(); });
+document.querySelectorAll('.tog').forEach(b => b.onclick = () => { const l = b.dataset.l; show[l] = !show[l]; b.setAttribute('aria-pressed', show[l]); if (!A) return; if (l === 'trd') { view && view.setTrades(journal.all()); return; } view && view.refresh(l); if (!['lvl', 'pat', 'vp', 'rsi', 'fib'].includes(l)) events(); });
 $('evs-more').onclick = () => { evLimit += UI.eventsShown * 2; events(); };
 $('evs').onclick = e => { const b = e.target.closest('.ev'); if (!b || e.target.closest('a')) return; goTab('graf'); view && view.focus(+b.dataset.t); showDetail({ t: +b.dataset.t }); document.querySelector('.fig').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 view && view.onClick(showDetail);

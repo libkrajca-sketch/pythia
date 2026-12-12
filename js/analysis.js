@@ -106,6 +106,32 @@ export function analyze(c, opts) {
     }
   };
   dbl(ph, true); dbl(pl, false);
+  // RSI: návrat z extrému a divergence (P.rsi). Divergence = dva po sobě jdoucí potvrzené pivoty: cena udělala vyšší vrchol (nižší dno), RSI ne.
+  // Značka až na svíčce potvrzení druhého pivotu (b + k) → bez pohledu do budoucnosti. Jen informace a karta Edge, ne do skóre / hierarchie / bota.
+  const rs = rsi(C, P.rsi ? P.rsi.n : 14);
+  if (P.rsi) {
+    const R = P.rsi, f0r = v => Math.round(v);
+    let lo = -99, lh = -99;
+    for (let i = R.n + 2; i <= last; i++) {
+      if (rs[i - 1] == null) continue;
+      if (rs[i - 1] < R.os && rs[i] >= R.os && i - lo > R.gap) { lo = i; add(i, { kind: 'rsi', group: 'RSI z přeprodání ↑', dir: 1, imp: 3, short: 'RSI ↑', title: 'RSI se vrátilo z přeprodání (nad ' + R.os + ')', txt: 'RSI ' + f0r(rs[i - 1]) + ' → ' + f0r(rs[i]) + ', close ' + usd(C[i]) + '.' }); }
+      if (rs[i - 1] > R.ob && rs[i] <= R.ob && i - lh > R.gap) { lh = i; add(i, { kind: 'rsi', group: 'RSI z překoupení ↓', dir: -1, imp: 3, short: 'RSI ↓', title: 'RSI se vrátilo z překoupení (pod ' + R.ob + ')', txt: 'RSI ' + f0r(rs[i - 1]) + ' → ' + f0r(rs[i]) + ', close ' + usd(C[i]) + '.' }); }
+    }
+    const div = (Pv, top) => {
+      let lastJ = -99;
+      for (let x = 1; x < Pv.length; x++) {
+        const a = Pv[x - 1], b = Pv[x], j = b + k;
+        if (j > last || b - a < R.div[0] || b - a > R.div[1] || rs[a] == null || rs[b] == null || j - lastJ <= R.gap) continue;
+        const pa = top ? H[a] : L[a], pb = top ? H[b] : L[b];
+        const ok = top ? pb > pa && rs[b] < rs[a] - R.divMin && rs[a] >= R.ob - R.divZone : pb < pa && rs[b] > rs[a] + R.divMin && rs[a] <= R.os + R.divZone;
+        if (!ok) continue;
+        lastJ = j;
+        add(j, { kind: 'rsi', group: top ? 'RSI divergence ↓' : 'RSI divergence ↑', dir: top ? -1 : 1, imp: 3, short: top ? 'Div ↓' : 'Div ↑',
+          title: (top ? 'Medvědí' : 'Býčí') + ' divergence RSI', txt: (top ? 'Vyšší vrchol ' : 'Nižší dno ') + usd(pb) + ' (předtím ' + usd(pa) + '), RSI ' + f0r(rs[b]) + ' (předtím ' + f0r(rs[a]) + ') – impuls slábne.' });
+      }
+    };
+    div(ph, true); div(pl, false);
+  }
   // Trojúhelníky a klíny
   let busy = -1;
   for (let h = 2; h < ph.length; h++) {
@@ -175,6 +201,10 @@ export function analyze(c, opts) {
       });
   }
 
+  // Fibonacci posledního pohybu (P.fib) a označení úrovní / swingů, které leží do P.cl × P.fib.tag od fib návratu (l.fib = poměr) – „+fib“ v grafu a v plánu
+  const fib = P.fib ? fibLeg(c, n - 1, P.fib.bars, atr[n - 2] ?? atr[n - 1], P.fib) : null;
+  if (fib) levels.concat(swings).forEach(l => { const f = fib.lv.filter(x => !x.ext && Math.abs(x.p - l.p) / l.p < P.cl * (P.fib.tag ?? 1)).sort((a, b) => Math.abs(a.p - l.p) - Math.abs(b.p - l.p))[0]; if (f) l.fib = f.r; });
+
   // Externí události (fundament, sentiment) do svíček timeframe
   (opts.ext || []).forEach(e => {
     if (e.t < c[0].time || e.t > c[n - 1].time + opts.dur) return;
@@ -183,7 +213,20 @@ export function analyze(c, opts) {
   });
 
   const best = {}; ev.forEach(e => { const key = e.i + e.layer; if (!best[key] || best[key].imp < e.imp) best[key] = e; });
-  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, swings, m50, m200, atr, pats };
+  return { ev: Object.values(best).sort((a, b) => a.t - b.t), levels, swings, m50, m200, atr, pats, rsi: rs, fib };
+}
+
+// Fibonacci posledního pohybu: maximum a minimum za posledních bars svíček do indexu i (včetně). Pohyb nahoru = minimum je dřív než maximum.
+// Úrovně návratu jdou od konce pohybu zpět (nahoru: max − r × rozsah), extenze za konec pohybu (nahoru: min + e × rozsah).
+// Pohyb menší než minLegAtr × atr → null. Vrací { up, hi, lo, i0 (začátek), i1 (konec), lv: [{ r, p, ext }] }.
+export function fibLeg(c, i, bars, atr, F) {
+  const a = Math.max(0, i - bars + 1); let hi = -Infinity, lo = Infinity, hiI = -1, loI = -1;
+  for (let j = a; j <= i; j++) { if (c[j].high > hi) { hi = c[j].high; hiI = j; } if (c[j].low < lo) { lo = c[j].low; loI = j; } }
+  const rng = hi - lo;
+  if (!(rng > 0) || hiI === loI || (atr && F.minLegAtr && rng < F.minLegAtr * atr)) return null;
+  const up = loI < hiI;
+  const lv = [...(F.ret || []).map(r => ({ r, p: up ? hi - r * rng : lo + r * rng, ext: false })), ...(F.ext || []).map(r => ({ r, p: up ? lo + r * rng : hi - r * rng, ext: true }))];
+  return { up, hi, lo, i0: up ? loI : hiI, i1: up ? hiI : loI, lv };
 }
 
 // Události z derivátů (vrstva 'der'). d = { fund: [{t, r}], oi: [{t, v}], ls: [{t, r}] }, D = DERIV z configu.
@@ -500,13 +543,25 @@ export function mtfAt(X, i, M) {
       const ef = h4.ef[i], es = h4.es[i], rs = h4.rsi[i], side = L ? 'Long' : 'Short';
       const align = !M.h4.align || (L ? ef > es : ef < es);
       const rsOk = L ? rs >= M.h4.rsiLong[0] && rs <= M.h4.rsiLong[1] : rs >= M.h4.rsiShort[0] && rs <= M.h4.rsiShort[1];
-      if (M.h4.entry === 'limit') {
+      if (M.h4.entry === 'limit' || M.h4.entry === 'fib' || M.h4.entry === 'emafib') {
         // limitní příkaz u EMA20: cena je nad (Long) / pod (Short) EMA20, příkaz čeká na návrat; platí do další 4H svíčky
-        const above = L ? x.close > ef * (1 + M.h4.touch) : x.close < ef * (1 - M.h4.touch);
-        if (!(align && rsOk && above)) { notes.push(side + ': ' + (!align ? '4H EMA' + M.h4.ema[0] + ' je ' + (L ? 'pod' : 'nad') + ' EMA' + M.h4.ema[1] : !rsOk ? 'RSI ' + rs.toFixed(0) + ' mimo pásmo' : 'cena je u EMA' + M.h4.ema[0] + ' – čeká na odraz')); continue; }
-        const lim = L ? ef * (1 + M.h4.touch) : ef * (1 - M.h4.touch);
+        // 'fib' = limit na fib návratu posledního 4H pohybu ve směru obchodu; 'emafib' = limit u EMA20 jen ve fib zóně (laboratoř)
+        let lim = L ? ef * (1 + M.h4.touch) : ef * (1 - M.h4.touch), kind = 'Limit u EMA' + M.h4.ema[0] + ' v trendu';
+        if (M.h4.entry !== 'limit') {
+          const FB = M.h4.fib, F = fibLeg(c4, i, FB.bars, atr, FB);
+          if (!F || F.up !== L) { notes.push(side + ': poslední 4H pohyb není ' + (L ? 'růst' : 'pokles') + ' (Fibonacci)'); continue; }
+          const rg = F.hi - F.lo, fr = q => L ? F.hi - q * rg : F.lo + q * rg;
+          if (M.h4.entry === 'fib') { lim = fr(FB.r); kind = 'Limit na fib ' + String(FB.r).replace('.', ',') + ' v trendu'; }
+          else {
+            const z1 = Math.min(fr(FB.zone[0]), fr(FB.zone[1])), z2 = Math.max(fr(FB.zone[0]), fr(FB.zone[1]));
+            if (!(lim >= z1 * (1 - FB.tol) && lim <= z2 * (1 + FB.tol))) { notes.push(side + ': EMA' + M.h4.ema[0] + ' mimo fib zónu ' + f0(z1) + ' – ' + f0(z2)); continue; }
+            kind = 'Limit u EMA' + M.h4.ema[0] + ' ve fib zóně';
+          }
+        }
+        const above = L ? x.close > lim : x.close < lim;
+        if (!(align && rsOk && above)) { notes.push(side + ': ' + (!align ? '4H EMA' + M.h4.ema[0] + ' je ' + (L ? 'pod' : 'nad') + ' EMA' + M.h4.ema[1] : !rsOk ? 'RSI ' + rs.toFixed(0) + ' mimo pásmo' : 'cena je u limitu ' + f0(lim) + ' – čeká na odraz')); continue; }
         const ext = L ? Math.min(lim, ...seg.map(b => b.low)) : Math.max(lim, ...seg.map(b => b.high));
-        r = mk(L, L ? ext - M.h4.slAtr * atr : ext + M.h4.slAtr * atr, null, null, 'Limit u EMA' + M.h4.ema[0] + ' v trendu', lim);
+        r = mk(L, L ? ext - M.h4.slAtr * atr : ext + M.h4.slAtr * atr, null, null, kind, lim);
       } else {
         let touched = false; for (let j = from; j <= i; j++) if (h4.ef[j] != null && (L ? c4[j].low <= h4.ef[j] * (1 + M.h4.touch) : c4[j].high >= h4.ef[j] * (1 - M.h4.touch))) touched = true;
         const conf = L ? x.close > ef && x.close > x.open : x.close < ef && x.close < x.open;
