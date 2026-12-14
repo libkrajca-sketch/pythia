@@ -105,7 +105,8 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
 
 ## Další kroky
 **▶ OTEVŘENÉ (14. 12. 2026):**
-1. Libor: nastavit cron-job.org podle README → „Přesné spouštění à 15 min“ (token `pythia cron`, jen repo pythia, Actions: Read and write). Pak ověřit běhy à 15 min (workflow_dispatch).
+1. ✅ 14. 12. 14:31 cron-job.org nastaven (úloha „Pythia bot“, à 15 min), test 204, běh workflow_dispatch na GitHubu zelený. Token `pythia cron` platí do 13. 12. 2027.
+   Pozn.: plán GitHubu reálně spouštěl bota jen pár× denně (12.–14. 12.: 20:18, 08:47, 00:20 UTC) → cron-job.org je nutnost. Zítra zkontrolovat běhy à 15 min v Actions.
 2. Po ověření cron-job.org: laťku MTF.expect přepočítat z varianty D (zpoždění 1 h) na C (bez zpoždění) – nový běh cost-lab jen od 2023.
 3. Libor: upravit instrukce projektu na claude.ai (pořád n8n + Telegram + „přegeneruj n8n“).
 4. Čekat na data: paper bot 20–30 obchodů (Hierarchie / Donchian / soubor) → Shorty, filtr úrovní, walk-forward varianta; edge zpráv a ETF ~3/2027.
