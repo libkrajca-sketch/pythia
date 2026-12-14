@@ -108,7 +108,7 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
 1. ✅ 14. 12. 14:31 cron-job.org nastaven (úloha „Pythia bot“, à 15 min), test 204, běh workflow_dispatch na GitHubu zelený. Token `pythia cron` platí do 13. 12. 2027.
    Pozn.: plán GitHubu reálně spouštěl bota jen pár× denně (12.–14. 12.: 20:18, 08:47, 00:20 UTC) → cron-job.org je nutnost. Zítra zkontrolovat běhy à 15 min v Actions.
 2. Po ověření cron-job.org: laťku MTF.expect přepočítat z varianty D (zpoždění 1 h) na C (bez zpoždění) – nový běh cost-lab jen od 2023.
-3. Libor: upravit instrukce projektu na claude.ai (pořád n8n + Telegram + „přegeneruj n8n“).
+3. ✅ 14. 12. instrukce projektu na claude.ai aktualizované (GitHub Actions + cron-job.org, bez n8n a Telegramu).
 4. Čekat na data: paper bot 20–30 obchodů (Hierarchie / Donchian / soubor) → Shorty, filtr úrovní, walk-forward varianta; edge zpráv a ETF ~3/2027.
 5. Před testnetem ověřit Binance Futures pro retail z ČR/EU. Tokeny (Pythia, n8n pythia-bot, pythia cron) obnovit na začátku 12/2027.
 
