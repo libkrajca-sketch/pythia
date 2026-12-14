@@ -323,10 +323,12 @@ function renderTrades() {
   $('teq').innerHTML = equity(st);
   $('tactive').innerHTML = act.length ? act.map(t => {
     const live = t.status === 'open' ? pnlOf(t, p) + realized(t) : null;
-    return '<div class="tcard"><div class="top2"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · čeká na vstup' : ' · otevřený') + '</span>' +
-      (live == null ? '' : '<span class="' + (live >= 0 ? 'up' : 'dn') + '">' + (live >= 0 ? '+' : '') + usd(live) + '</span>') + '</div>' +
+    const on = tOpen.has(t.id);
+    return '<div class="tcard' + (on ? ' on' : '') + '"><div class="top2" role="button" tabindex="0" aria-expanded="' + on + '" data-tog="' + t.id + '"><span class="' + (t.L ? 'up' : 'dn') + '">' + (t.L ? 'Long' : 'Short') + ' · ' + LBL[t.tf] + (t.status === 'pending' ? ' · čeká na vstup' : ' · otevřený') + '</span>' +
+      '<span class="tr">' + (live == null ? '' : '<span class="' + (live >= 0 ? 'up' : 'dn') + '">' + (live >= 0 ? '+' : '') + usd(live) + '</span>') + '<span class="chev" aria-hidden="true">▾</span></span></div>' +
       '<div class="meta">Vstup ' + usd(t.entry) + ' · SL ' + usd(t.sl) + (t.sl === t.entry ? ' (breakeven)' : '') + ' · cíl ' + usd(t.target === 'tp2' ? t.tp2 : t.tp1) + ' · ' + t.qty.toFixed(4).replace('.', ',') + ' BTC' + (t.note ? ' · ' + esc(t.note) : '') + '</div>' +
       (t.parts && t.parts.length ? '<div class="meta">Už vybráno: ' + t.parts.map(x => x.qty.toFixed(4).replace('.', ',') + ' BTC za ' + usd(x.price)).join(', ') + ' · realizováno ' + (realized(t) >= 0 ? '+' : '') + usd(realized(t)) + '</div>' : '') +
+      (on ? tDetail(t, p) : '') +
       (t.status === 'open' ? '<div class="row2">' +
         ((t.L ? t.sl < t.entry : t.sl > t.entry) && (t.L ? p > t.entry : p < t.entry) ? '<button class="btn" type="button" data-be="' + t.id + '">SL na vstup</button>' : '') +
         '<button class="btn" type="button" data-part="' + t.id + '">Zavřít ' + TRADES.partialPct + ' % za ' + usd(p) + '</button></div>' : '') +
@@ -341,6 +343,39 @@ function renderTrades() {
     return '<tr>' + c.map((v, i) => '<td data-l="' + L[i] + '">' + v + '</td>').join('') + '</tr>';
   }).join('') + '</tbody>' : '<tbody><tr><td class="note">Zatím žádný uzavřený obchod.</td></tr></tbody>';
   view && view.setTrades(journal.all());
+}
+// Rozbalený detail obchodu: % od aktuální ceny ke vstupu / cíli / SL, poloha ceny mezi SL a cílem, riziko a zisk v $.
+// Které karty jsou rozbalené, si appka pamatuje v zařízení.
+const TOPEN = 'pythia.topen';
+const tOpen = new Set((() => { try { return JSON.parse(localStorage.getItem(TOPEN)) || []; } catch (e) { return []; } })());
+const saveTOpen = () => { try { localStorage.setItem(TOPEN, JSON.stringify([...tOpen])); } catch (e) {} };
+function tDetail(t, p) {
+  const tgt = t.target === 'tp2' && t.tp2 ? t.tp2 : t.tp1, fav = x => t.L ? x - p : p - x;        // fav > 0 = cena tam ještě musí dojít ve směru obchodu
+  const mv = x => (x - p) / p * 100, base = t.status === 'open' ? p : t.entry;
+  const rowP = (lbl, x, cls) => x ? '<div><span>' + lbl + '</span><b class="' + cls + '">' + usd(x) + '</b><i>' + pct(mv(x)) + ' · ' + usd(Math.abs(x - p)) + '</i></div>' : '';
+  const atSL = pnlOf(t, t.sl) + realized(t), atTP = pnlOf(t, tgt) + realized(t);
+  // poloha ceny na cestě SL → cíl (0 % = SL, 100 % = cíl)
+  const span = Math.abs(tgt - t.sl), prog = span ? Math.max(0, Math.min(100, (t.L ? p - t.sl : t.sl - p) / span * 100)) : 0;
+  const eProg = span ? (t.L ? t.entry - t.sl : t.sl - t.entry) / span * 100 : 0;
+  const rNow = t.status === 'open' && t.risk ? (pnlOf(t, p) + realized(t)) / t.risk : null;
+  const rr = Math.abs(t.entry - t.sl) ? Math.abs(tgt - t.entry) / Math.abs(t.entry - t.sl) : null;
+  const toE = (x) => pct((x - t.entry) / t.entry * 100);
+  return '<div class="tdet">' +
+    '<div class="tdg">' +
+      '<div><span>Cena teď</span><b>' + usd(p) + '</b><i>' + (rNow == null ? '&nbsp;' : 'aktuálně ' + (rNow >= 0 ? '+' : '') + rNow.toFixed(2).replace('.', ',') + ' R') + '</i></div>' +
+      (t.status === 'pending' ? rowP('Do vstupu', t.entry, '') : '') +
+      rowP('Do cíle' + (t.tp2 && tgt === t.tp1 ? ' 1' : ''), tgt, 'up') +
+      (t.tp2 && tgt === t.tp1 ? rowP('Do cíle 2', t.tp2, 'up') : '') +
+      rowP('Do SL' + (t.sl === t.entry ? ' (breakeven)' : ''), t.sl, 'dn') +
+    '</div>' +
+    '<div class="tbar" aria-label="Poloha ceny mezi SL a cílem"><div class="fill" style="width:' + prog.toFixed(1) + '%"></div>' +
+      '<div class="ent" style="left:' + Math.max(0, Math.min(100, eProg)).toFixed(1) + '%"></div><div class="now" style="left:' + prog.toFixed(1) + '%"></div></div>' +
+    '<div class="tbl"><span>SL</span><span>cesta k cíli ' + Math.round(prog) + ' %</span><span>cíl</span></div>' +
+    '<div class="meta">Od vstupu: cíl ' + toE(tgt) + ' · SL ' + toE(t.sl) + (rr ? ' · R:R ' + rr.toFixed(2).replace('.', ',') : '') + '</div>' +
+    '<div class="meta">Na SL <span class="' + (atSL >= 0 ? 'up' : 'dn') + '">' + (atSL >= 0 ? '+' : '') + usd(atSL) + '</span> · na cíli <span class="up">' + (atTP >= 0 ? '+' : '') + usd(atTP) + '</span> (po poplatcích)' +
+      (t.status === 'open' && t.openedAt ? ' · otevřeno ' + dstr(t.openedAt) : ' · zadáno ' + dstr(t.createdAt)) + '</div>' +
+    (fav(t.sl) > 0 && t.status === 'open' ? '<div class="meta dn">Cena je už za stop-lossem – vyhodnotí se na příští svíčce.</div>' : '') +
+  '</div>';
 }
 // Křivka kapitálu: start = kapitál z plánu, body = uzavřené obchody
 function equity(st, cap = +$('cap').value || 0) {
@@ -820,6 +855,8 @@ $('tf-cancel').onclick = () => { $('tform').hidden = true; draft = null; };
 // Skrýt / zobrazit obchod v grafu (karta otevřeného obchodu i řádek historie)
 document.addEventListener('click', e => { const h = e.target.closest('[data-hide]'); if (!h) return; journal.toggleHidden(h.dataset.hide); renderTrades(); });
 $('tactive').onclick = e => {
+  const tg = e.target.closest('[data-tog]');
+  if (tg) { const id = tg.dataset.tog; tOpen.has(id) ? tOpen.delete(id) : tOpen.add(id); saveTOpen(); renderTrades(); return; }
   const be = e.target.closest('[data-be]');
   if (be) { const t = journal.all().find(x => x.id === be.dataset.be); if (t && journal.moveSL(t.id, t.entry)) toast({ title: 'Stop-loss na vstupu', body: (t.L ? 'Long ' : 'Short ') + usd(t.entry) + ' – obchod je teď bez rizika (kromě poplatků a skluzu).' }); renderTrades(); return; }
   const pt = e.target.closest('[data-part]');
@@ -829,6 +866,7 @@ $('tactive').onclick = e => {
   if (t && t.status === 'closed') toast({ title: 'Obchod zavřen', body: (t.pnl >= 0 ? '+' : '') + usd(t.pnl) + '.' });
   renderTrades();
 };
+$('tactive').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-tog]')) { e.preventDefault(); e.target.click(); } };
 $('edge-run').onclick = runEdge;
 $('mtf-run').onclick = runMtfBt;
 $('mtf-sig').onclick = e => { if (e.target.closest('#mtf-trade') && mtfSig) { openForm(mtfSig); $('tf-title').textContent += ' · ' + curS().name; } };

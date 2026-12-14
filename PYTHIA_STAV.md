@@ -112,6 +112,12 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
 4. Čekat na data: paper bot 20–30 obchodů (Hierarchie / Donchian / soubor) → Shorty, filtr úrovní, walk-forward varianta; edge zpráv a ETF ~3/2027.
 5. Před testnetem ověřit Binance Futures pro retail z ČR/EU. Tokeny (Pythia, n8n pythia-bot, pythia cron) obnovit na začátku 12/2027.
 
+**14. 12. 2026 19:05 – DETAIL OBCHODU (Libor „chci rozkliknout obchod, vidět % do TP a SL“, SW pythia-v40):**
+- Karta Obchody: ťuknutí na hlavičku obchodu (šipka ▾) rozbalí detail. Stav rozbalení se pamatuje v zařízení (localStorage pythia.topen).
+- Detail: cena teď + aktuální R, do vstupu (čekající), do cíle (1 a 2), do SL – vždy cena, % pohybu od aktuální ceny a vzdálenost v $;
+  pruh SL → cíl s polohou ceny (oranžová tečka) a vstupu (čárka), „cesta k cíli X %“; od vstupu % k cíli / SL a R:R; P&L na SL a na cíli po poplatcích; datum.
+- Ověřeno headless 390 px (demo data, otevřený i čekající Short), bez chyb v konzoli.
+
 **14. 12. 2026 – ÚKLID + EDGE (Libor: „Telegram vůbec dělat nebudeme“, „další body můžeme“, SW pythia-v39):**
 - Kontrola na iPhonu (RSI, Fibonacci, plán v34–v37, ovládání grafu) – Libor: hotovo.
 - TELEGRAM odstraněn: paper-bot.mjs (zprávy bota a chyby jen do logu běhu, report()), workflow bez TELEGRAM_* secrets, README. Secrets TELEGRAM_* v repu nejsou potřeba.
