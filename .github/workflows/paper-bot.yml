@@ -1,5 +1,6 @@
-# Pythia – papírový bot. Běží zdarma na GitHub Actions každých 15 minut (GitHub může běh o pár minut zpozdit).
-# Secrets (Settings → Secrets and variables → Actions): PYTHIA_DATA_TOKEN (povinný), TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, ANTHROPIC_API_KEY (nepovinné).
+# Pythia – papírový bot. Běží zdarma na GitHub Actions. Hlavní spouštění: cron-job.org à 15 min → workflow_dispatch (README);
+# vlastní plán GitHubu níže je záloha (zdarma reálně ~à 1 h).
+# Secrets (Settings → Secrets and variables → Actions): PYTHIA_DATA_TOKEN (povinný), ANTHROPIC_API_KEY (nepovinný).
 name: Pythia paper bot
 on:
   schedule:
@@ -23,6 +24,4 @@ jobs:
         run: node tools/paper-bot.mjs
         env:
           PYTHIA_DATA_TOKEN: ${{ secrets.PYTHIA_DATA_TOKEN }}
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

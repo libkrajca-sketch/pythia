@@ -1,5 +1,5 @@
 // Pythia – papírový bot (paper trading). Čisté funkce bez DOM a bez importů:
-// běží v n8n (tools/build-n8n.mjs vloží blok do workflow pythia-bot.json), appka jen čte výsledek (paper.json).
+// běží na GitHub Actions (tools/paper-bot.mjs), appka jen čte výsledek (paper.json).
 // Pravidla v1 (Libor 6. 12. 2026):
 //  • jen ve směru Pythia skóre (≥ SCORE.long Long, ≤ SCORE.short Short, mezi nic),
 //  • vstup = preferovaný plán 1D s R:R ≥ PLAN.minRR a Kelly > 0 (edge čerstvého signálu nebo vlastní obchody bota),
@@ -10,7 +10,6 @@
 // trail = { long, short } úroveň trailing stopu (po cíli 1 se SL posouvá jen ve směru zisku); obchod s tp2 = null nemá pevný cíl 2.
 // Náklady (9. 12. 2026): vstup limitem = maker, tržně = taker; cíl = maker, stop / tržní výstup = taker (B.cost); funding za držení pozice (m.fund).
 // Stav (st) je JSON uložený v pythia-data/paper.json. Obchody mají stejný tvar jako deník (js/trades.js).
-// @n8n-start
 export function botInit(B, now) {
   return { v: 1, cap0: B.cap, created: now, saved: 0, trades: [], log: [], pause: null, last: null, edge: null };
 }
@@ -166,4 +165,3 @@ function size(p, eq, k, B) {
   qty = Math.min(qty, eq * B.maxLev / p.entry);
   return { qty, risk: qty * d, riskPct: qty * d / eq * 100 };
 }
-// @n8n-end

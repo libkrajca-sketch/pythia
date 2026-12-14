@@ -1,6 +1,5 @@
 // Pythia – analýza. Čisté funkce bez DOM a bez importů:
-// stejný kód běží v appce i v n8n (tools/build-n8n.mjs ho vloží do Code nodu).
-// @n8n-start
+// stejný kód běží v appce i v papírovém botovi (tools/paper-bot.mjs ho importuje).
 const _nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 const usd = v => _nf.format(v) + ' $';
 export const dotyk = n => n + (n >= 5 ? ' dotyků' : ' dotyky');
@@ -765,4 +764,3 @@ export function ensBacktest(c4, P, opts = {}) {
   let eq = 1, pk = 1, mdd = 0; trades.forEach(t => { eq += t.pnl; pk = Math.max(pk, eq); mdd = Math.max(mdd, (pk - eq) / pk); });
   return { trades, stats: btStats(trades, eq, mdd, from, to), from, to };
 }
-// @n8n-end

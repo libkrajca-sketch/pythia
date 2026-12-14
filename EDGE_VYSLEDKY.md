@@ -1,4 +1,34 @@
-# Pythia – vyhodnocení edge (první běh 5. 12. 2026)
+# Pythia – vyhodnocení edge
+
+## ⟳ Přepočet 14. 12. 2026 po opravě detekce (tools/edge-lab.mjs, GitHub Actions, větev lab-edge)
+Detekce od 9. 12. čeká na potvrzení pivotu (bez pohledu do budoucnosti). Stejný výpočet jako karta Edge (horizont 7 svíček), navíc t-statistika
+a půlky do / od 2023. 1D 3 406 svíček (8/2017 – 12/2026, náhodná svíčka +0,95 % za 7 dní), funding okno 1 500 dní, F&G od 2018.
+**Tabulky níže z 5. 12. (první běh) platí pro starou detekci – patterny přeceňovaly.**
+
+| 1D signál | Počet | Úsp. 7 d | Edge 7 d | t | Do 2023 | Od 2023 | Dřív (5. 12.) | Váha skóre |
+|---|---|---|---|---|---|---|---|---|
+| Dvojitý vrchol ↓ | 18 | 67 % | +3,22 % | 1,18 | +1,87 % | +4,58 % | +7,19 % | −3 → **−2** |
+| Průlom 60 svíček ↑ | 53 | 55 % | +0,77 % | 0,56 | +0,31 % | +1,60 % | +0,74 % | 1 |
+| Průraz 60 svíček ↓ | 19 | 42 % | −0,01 % | 0,00 | −2,72 % | +3,71 % | −2,07 % | 1 → **vyřazen** |
+| Dvojité dno ↑ | 23 | 39 % | −0,76 % | −0,47 | +1,75 % | −4,03 % | −1,38 % | −1 → **vyřazeno** |
+| Sweep minima 60 ↑ | 32 | 38 % | −5,74 % | −2,95 | −6,28 % | −4,84 % | – | **nově −1** (kontra) |
+| Sweep maxima 60 ↓ | 62 | 40 % | −2,43 % | −1,81 | −2,72 % | −2,10 % | – | **nově +0,5** (kontra) |
+| Záporný funding ↑ | 17 | 71 % | +1,43 % | 1,35 | – | +1,70 % | stejné | 0,5 |
+| Vysoký funding ↑ | 15 | 73 % | +2,55 % | 1,29 | – | +2,55 % | stejné | 0,5 |
+| Otočka sentimentu ↑ | 33 | 64 % | +1,75 % | 1,02 | +2,71 % | +0,09 % | – | ne (od 2023 nula) |
+| RSI z překoupení ↓ | 44 | 41 % | −1,88 % | −1,51 | −2,48 % | −1,01 % | – | ne (viz RSI níže) |
+
+Málo dat (< 15): Golden cross 9× edge −4,03 % (t −2,5), Death cross 10× +2,90 %, Konsolidace ↑ 7× +9,24 %, klíny a trojúhelníky 1–5×.
+4H (5 000 svíček, 9/2024 – 12/2026): všechny signály v pásmu ±0,6 %, kromě RSI divergence ↓ (17×, −0,83 %, t −2,0) – bez edge, zůstávají jen jako potvrzení.
+1W: vše < 15 výskytů.
+
+Závěr: oprava detekce snížila edge Dvojitého vrcholu zhruba na polovinu a smazala „kontra“ efekt Průrazu 60 ↓ i Dvojitého dna.
+Nejsilnější a v obou půlkách stabilní je sweep minima 60 na 1D (cena pak spíš dál klesá) → poprvé ve skóre. Sweepy na 1D tedy znamenají
+pokračování, ne otočku. Skóre ovlivňuje jen kartu Pythia skóre (plán i bot jedou podle hierarchie), testovaných skupin je hodně → t ~ 3 je hranice, ne jistota.
+
+---
+
+## První běh 5. 12. 2026 (stará detekce s pohledem do budoucnosti)
 
 Edge = průměrný výnos ve směru signálu po 7 svíčkách minus výnos náhodné svíčky.
 Úspěšnost = podíl případů, kdy se cena za 7 svíček pohnula ve směru signálu.

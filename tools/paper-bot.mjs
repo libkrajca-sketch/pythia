@@ -2,7 +2,8 @@
 // Používá přímo js/analysis.js, js/plan.js a js/bot.js – stejná logika jako appka. Stav: pythia-data/paper.json.
 // Proměnné prostředí (GitHub → Settings → Secrets and variables → Actions):
 //   PYTHIA_DATA_TOKEN  fine-grained token jen pro repo pythia-data, Contents: Read and write (povinné)
-//   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID  zprávy na Telegram (nepovinné)
+//   ANTHROPIC_API_KEY  denní hodnocení zpráv (nepovinné)
+// Zprávy bota (vstup, výstup, chyby) jen do logu běhu v Actions; appka čte stav z pythia-data.
 // Lokální zkouška bez zápisu: DRY_RUN=1 node tools/paper-bot.mjs
 import { PAR, DUR, PLAN, SCORE, KELLY, EDGE, DERIV, LEVELS, BOT, SYNC, MTF, ETF, NEWS, STRATS, DON } from '../js/config.js';
 import { analyze, derivEvents, edgeStats, pythiaScore, mtfPrepare, mtfAt, mtfTrail, mtfMerge, mtfLbl, mtfDur, donPrepare, donAt, donTrail, donSubs, volPrep, volK } from '../js/analysis.js';
@@ -79,14 +80,8 @@ async function saveState(st, sha, path = SYNC.paperPath) {
   const r = await fetch(GH, { method: 'PUT', headers: { ...ghH(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('GitHub ' + r.status + ' při ukládání ' + path + ': ' + (await r.text()).slice(0, 200));
 }
-async function telegram(text) {
-  if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT_ID) return;
-  try {
-    const r = await fetch('https://api.telegram.org/bot' + env.TELEGRAM_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, parse_mode: 'HTML', disable_web_page_preview: true }) });
-    if (!r.ok) log('Telegram', r.status, (await r.text()).slice(0, 200));
-  } catch (e) { log('Telegram', e.message); }
-}
+// Zprávy bota → log běhu (Telegram se nepoužívá)
+const report = msgs => msgs.forEach(m => log('zpráva:', m.replace(/<[^>]+>/g, '').replace(/\n/g, ' | ')));
 
 // ETF toky: jednou za ETF.checkH hodin stáhnout data TFTC a při novém dni uložit zeštíhlená do pythia-data/etf.json
 let etfChanged = false;
@@ -167,7 +162,6 @@ async function updateNews(st) {
     days.push(rec); days.sort((a, b) => a.d < b.d ? -1 : 1);
     await ghPut(NEWS.path, { updated: new Date(now * 1000).toISOString(), days: days.slice(-NEWS.keepDays) }, sha, 'Pythia zprávy ' + day);
     st.newsLast = { d: day, score: rec.score }; log('Zprávy uloženy:', day, 'skóre', rec.score, '·', items.length, 'titulků');
-    if (Math.abs(rec.score) >= 1.5) await telegram('<b>Pythia · zprávy</b>\nSkóre ' + (rec.score > 0 ? '+' : '') + rec.score + '\n' + rec.summary);
   } catch (e) { log('Zprávy selhaly:', e.message); st.newsLast = { d: day, error: e.message.slice(0, 200) }; }
 }
 
@@ -199,7 +193,7 @@ async function runStrat(S, M, D, Lb, cLo, st, sha, main, { bars, c1d, c1w, price
   const extra = main && (etfChanged || newsChanged);
   if (res.changed || extra) { if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', res.msgs.length); else { await saveState(res.st, sha, S.path); log(S.path + ' uložen'); } }
   const pre = main ? '' : '[' + S.name + '] ';
-  if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
+  report(res.msgs.map(m => pre + m));
 }
 
 // Donchian průraz 4H: signál na poslední uzavřené 4H svíčce, vstup tržně, bez cíle – jen trailing za kanál DON.exitN
@@ -221,7 +215,7 @@ async function runDon(S, P, c4, st, sha, { bars, c1d, price, fund }) {
   log('[' + S.id + '] cena', Math.round(price), '|', tag, '|', R.why, '| →', res.st.last.why);
   if (res.changed) { if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', res.msgs.length); else { await saveState(res.st, sha, S.path); log(S.path + ' uložen'); } }
   const pre = '[' + S.name + '] ';
-  if (!DRY) for (const m of res.msgs) await telegram(m.replace('Pythia · paper bot</b>', 'Pythia · paper bot</b> ' + pre)); else res.msgs.forEach(m => log('zpráva:', pre + m.replace(/\n/g, ' | ')));
+  report(res.msgs.map(m => pre + m));
 }
 
 // Donchian soubor: každý kanál (P.ens) má vlastní pod-účet (st.subs[N], kapitál cap / počet), riziko 1 % pod-účtu × k podle volatility.
@@ -254,7 +248,7 @@ async function runDonEns(S, P, c4, st, sha, { bars, c1d, price, fund }) {
   const L0 = st.subs[subs[0].n].last;
   st.last = { ...L0, strat: S.id, mode: 'don', k, label: ((L0.label || '').match(/1D [^·]+/) || ['1D —'])[0].trim() + ' · k vol. ' + k.toFixed(2).replace('.', ','), why: why.join(' · '), equity: Object.values(st.subs).reduce((a, x) => a + (x.last ? x.last.equity : x.cap0), 0) };
   if (changed) { st.saved = now; if (DRY) log('DRY_RUN – neukládám ' + S.path + ', zpráv:', msgs.length); else { await saveState(st, sha, S.path); log(S.path + ' uložen'); } }
-  if (!DRY) for (const m of msgs) await telegram(m); else msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
+  report(msgs);
 }
 
 async function main() {
@@ -270,7 +264,7 @@ async function main() {
   const price = bars[bars.length - 1].close, fg = fgj && fgj.data && fgj.data[0] ? +fgj.data[0].value : null;
 
   // ---- režim 'mtf': všechny strategie ze STRATS, každá s vlastním papírovým účtem (soubor S.path v pythia-data) ----
-  // Chyba jedné strategie nezastaví ostatní; běh se označí jako chybný až na konci (Telegram + červený běh v Actions).
+  // Chyba jedné strategie nezastaví ostatní; běh se označí jako chybný až na konci (červený běh v Actions).
   if (BOT.mode === 'mtf') {
     if (st.edge) delete st.edge;   // blok edge patří jen režimu skóre
     const errs = [];
@@ -329,12 +323,10 @@ async function main() {
     if (DRY) log('DRY_RUN – neukládám, zpráv:', res.msgs.length);
     else { await saveState(res.st, sha); log('paper.json uložen'); }
   }
-  if (!DRY) for (const m of res.msgs) await telegram(m);
-  else res.msgs.forEach(m => log('zpráva:', m.replace(/\n/g, ' | ')));
+  report(res.msgs);
 }
 
-main().catch(async e => {
+main().catch(e => {
   console.error('[pythia] CHYBA:', e.message);
-  if (!DRY) await telegram('<b>Pythia · paper bot</b>\n⚠️ Chyba běhu: ' + String(e.message).replace(/[<>&]/g, ''));
   process.exit(1);
 });

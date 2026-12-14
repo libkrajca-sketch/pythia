@@ -1,4 +1,4 @@
-// Pythia – upozornění v appce (kostra). Push na telefon mimo appku řeší n8n -> Telegram (n8n/pythia-alerts.json).
+// Pythia – upozornění v appce (jen když je appka otevřená; push mimo appku se nedělá).
 import { ALERTS } from './config.js';
 import { nearLevels, dotyk } from './analysis.js';
 

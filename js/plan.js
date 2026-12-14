@@ -1,9 +1,8 @@
 // Pythia – plán obchodu (Long/Short). Čisté funkce, ladí se přes PLAN v config.js.
-// Blok mezi @n8n-start a @n8n-end vkládá tools/build-n8n.mjs i do paper bota (PLAN dostane z configu).
+// Sdílí appka i papírový bot (tools/paper-bot.mjs).
 import { PLAN } from './config.js';
 import { nearLevels } from './analysis.js';
 
-// @n8n-start
 // Úrovně pro plán = důležité úrovně + neprolomené swingy (A.swings z analyze, PAR[tf].swb)
 export const planLevels = A => A.levels.concat(A.swings || []);
 // Fibonacciho extenze posledního pohybu pro cíle plánu (A.fib z analyze)
@@ -120,7 +119,6 @@ export function enrichLevels(A, candles, wLevels, p, step) {
   for (let r = Math.floor(p / step) * step, k = below.length; k < 2; r -= step) if (r < p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
   for (let r = Math.ceil(p / step) * step, k = above.length; k < 2; r += step) if (r > p && !A.levels.some(l => Math.abs(l.p - r) / r < 0.01)) { add(r); k++; }
 }
-// @n8n-end
 
 // Plán od zvolené úrovně (ťuknutí do grafu): vstup = úroveň, SL za úroveň (zóna + slAtr × ATR) a za další úrovně v cestě,
 // cíle = další úrovně ve směru obchodu (před úroveň), jinak násobky ATR. Úroveň u ceny (do PLAN.zone) = vstup tržně.

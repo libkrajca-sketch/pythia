@@ -22,7 +22,6 @@ js/vendor/              Lightweight Charts 4.2.0 (vlastní kopie z npm místo CD
 sw.js, manifest.webmanifest, icons/   instalace na plochu (cache jen souborů appky)
 tools/paper-bot.mjs     papírový bot pro GitHub Actions (.github/workflows/paper-bot.yml – jediná kopie workflow)
 tools/*-lab.mjs         laboratoře (backtesty variant; spouští se na GitHub Actions, Binance z prostředí Clauda nejde)
-n8n/*.json              ARCHIV – n8n se nepoužívá (bot běží na GitHub Actions); generuje tools/build-n8n.mjs
 ```
 
 ## Nasazení
@@ -35,30 +34,16 @@ Běží na https://libkrajca-sketch.github.io/pythia/ (GitHub Pages, repo `libkr
 - Deník obchodů: v appce Obchody → Synchronizace → vložit klíč (fine-grained token jen pro `pythia-data`, Contents: Read and write).
   Na PC `obchody.bat` → složka `Dokumenty\pythia-data\obchody.json`.
 
-## Upozornění na Telegram (n8n) – archiv, nepoužívá se
-
-Pozadí dnes obstarává papírový bot na GitHub Actions (níže). Návod zůstává pro případ, že by se n8n vrátilo.
-
-1. V Telegramu napiš **@BotFather → /newbot**, ulož token.
-2. Napiš svému botovi cokoli a zjisti chat ID (např. přes @userinfobot).
-3. V n8n: **Import from File → `n8n/pythia-alerts.json`**.
-4. V nodu Telegram přidej credential s tokenem a místo `SEM_DEJ_SVOJE_CHAT_ID` dej svoje chat ID.
-5. Workflow **aktivuj** (ruční spuštění si nepamatuje, co už poslal – to umí jen aktivní workflow).
-
-První běh jen označí staré signály jako viděné, nic nepošle. Pak hlásí:
-silné signály s důležitostí ≥ 4, tvořící se pattern, průraz úrovně s ≥ 3 dotyky (4H a 1D).
-
-Po změně `js/analysis.js` nebo prahů spusť `node tools/build-n8n.mjs` a workflow znovu importuj.
-
 ## Papírový bot (GitHub Actions, zdarma)
 
-Obchoduje bez peněz podle strategií ve `STRATS` (`BOT`, `MTF`, `DON`, `COST` v `js/config.js`), každá má vlastní papírový účet, stav ukládá do `pythia-data/paper.json`, zprávy posílá na Telegram.
-Běží na GitHubu každých 15 min (ve skutečnosti GitHub spouští zhruba à 1 h) (`.github/workflows/paper-bot.yml` → `tools/paper-bot.mjs`), PC nemusí být zapnuté.
+Obchoduje bez peněz podle strategií ve `STRATS` (`BOT`, `MTF`, `DON`, `COST` v `js/config.js`), každá má vlastní papírový účet, stav ukládá do `pythia-data/paper.json`. Zprávy o obchodech a chybách jsou jen v logu běhu (Actions), přehled v appce.
+Běží na GitHubu (`.github/workflows/paper-bot.yml` → `tools/paper-bot.mjs`), PC nemusí být zapnuté. Vlastní plán GitHubu je à 15 min, reálně ale zhruba à 1 h;
+přesné spouštění à 15 min obstarává cron-job.org (níže).
 Appka ho ukazuje v kartě **Paper bot** (čte stejným klíčem jako synchronizace deníku).
 
 Nastavení (jednou): repo `pythia` na GitHubu → **Settings → Secrets and variables → Actions → New repository secret**:
 - `PYTHIA_DATA_TOKEN` = fine-grained token jen pro `pythia-data`, Contents: Read and write (povinné)
-- `TELEGRAM_TOKEN` = token bota od @BotFather, `TELEGRAM_CHAT_ID` = tvoje chat ID (nepovinné)
+- `ANTHROPIC_API_KEY` = klíč pro denní hodnocení zpráv (nepovinné)
 
 Pak **Actions → Pythia paper bot → Run workflow** (první běh vytvoří `paper.json`). Dál jede sám.
 
@@ -68,11 +53,25 @@ Pak **Actions → Pythia paper bot → Run workflow** (první běh vytvoří `pa
 - Vypnutí: `BOT.enabled = false` + `nahrat.bat`, nebo Actions → Pythia paper bot → **⋯ → Disable workflow**.
 - Nový start od nuly: smazat `paper.json` v repozitáři `pythia-data`.
 - Náklady jako na Binance USDⓈ-M: maker 0,02 % (limit, cíl), taker 0,05 % (tržně, stop) a funding za držení pozice (`COST`).
-- Chyba jedné strategie nezastaví ostatní; běh se na konci označí jako chybný a pošle zprávu.
+- Chyba jedné strategie nezastaví ostatní; běh se na konci označí jako chybný (červený běh v Actions, GitHub pošle e-mail).
+
+## Přesné spouštění à 15 min (cron-job.org)
+
+GitHub plánované běhy zdarma zpožďuje (~1 h). Hierarchii to stojí PF 1,89 → 1,59 (limit u EMA20 nestihne první dotyk, EDGE_VYSLEDKY.md → Náklady a zpoždění).
+cron-job.org (zdarma) proto každých 15 min spustí workflow přes GitHub API. Plán GitHubu v workflow zůstává jako záloha (běhy se řadí za sebe, `concurrency`).
+
+1. **Token:** GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token. Název `pythia cron`,
+   Repository access: **Only select repositories → `pythia`**, Permissions → Repository → **Actions: Read and write** (nic jiného), platnost max. 1 rok.
+2. **cron-job.org:** účet zdarma → Create cronjob:
+   - URL: `https://api.github.com/repos/libkrajca-sketch/pythia/actions/workflows/paper-bot.yml/dispatches`
+   - Schedule: Every 15 minutes
+   - Advanced → Request method **POST**, Headers:
+     `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`
+   - Request body: `{"ref":"main"}`
+   - Uložit → **Test run** má vrátit **204**. V Actions se objeví běh „workflow_dispatch“.
+3. Kontrola po dni: Actions → Pythia paper bot – běhy à 15 min s událostí `workflow_dispatch`.
+4. Token vyprší za rok → obnovit (Regenerate) a vložit do cron-job.org (spolu s ostatními tokeny v 12/2027).
 
 ## Co dál
 
-- [ ] Doladit výběr preferované varianty Long/Short (`computePlan` v `js/plan.js`, `PLAN` v configu)
-- [ ] Fáze 2: zprávy (CryptoPanic + RSS) → Claude skóre → nové fundament značky
-- [ ] Toky do ETF, funding, open interest
-- [ ] Vyhodnocení edge: výnosy 1/3/7/30 svíček po každém typu značky
+Aktuální stav a další kroky jsou v `PYTHIA_STAV.md`.

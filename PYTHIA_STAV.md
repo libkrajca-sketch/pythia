@@ -1,4 +1,4 @@
-# Pythia – stav projektu (12. 12. 2026, 16:45)
+# Pythia – stav projektu (14. 12. 2026, 14:40)
 
 ## Co to je
 Osobní mobilní PWA jen pro Bitcoin. Graf 4H / 1D / 1W, automatické značky ve třech vrstvách
@@ -10,10 +10,10 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
 - Hlavní timeframe D1, navíc 4H a 1W.
 - PWA na GitHub Pages, přidaná na plochu iPhonu. Žádný App Store.
 - Graf: TradingView Lightweight Charts 4.2.0.
-- Analýza = čisté funkce v js/analysis.js, sdílené appkou a papírovým botem (tools/paper-bot.mjs). n8n = archiv (tools/build-n8n.mjs).
+- Analýza = čisté funkce v js/analysis.js, sdílené appkou a papírovým botem (tools/paper-bot.mjs). n8n SMAZÁNO (14. 12.), Telegram se dělat NEBUDE.
 - Zdroj pravdy pro kód = repo libkrajca-sketch/pythia (veřejné). Projekt na claude.ai drží jen STAV, EDGE, README a audit.
 - Plán obchodu = mechanická pravidla (úrovně + ATR), ne investiční doporučení.
-- Upozornění: v appce jen když je otevřená; na pozadí papírový bot na GitHub Actions (cron à 15 min, reálně ~1 h) → Telegram.
+- Upozornění: jen v appce, když je otevřená. Papírový bot na GitHub Actions (spouštění cron-job.org à 15 min, záloha cron GitHubu) → stav v pythia-data, zprávy jen v logu běhu.
 
 ## Hotovo
 - Kostra appky, moduly, manifest, service worker, ikony
@@ -104,6 +104,25 @@ podle kapitálu, upozornění v appce a papírový bot (GitHub Actions → pythi
   celý kód n8n nodu na syntetických datech. Naživo zatím neověřeno (Binance z prostředí Claude nedostupné).
 
 ## Další kroky
+**▶ OTEVŘENÉ (14. 12. 2026):**
+1. Libor: nastavit cron-job.org podle README → „Přesné spouštění à 15 min“ (token `pythia cron`, jen repo pythia, Actions: Read and write). Pak ověřit běhy à 15 min (workflow_dispatch).
+2. Po ověření cron-job.org: laťku MTF.expect přepočítat z varianty D (zpoždění 1 h) na C (bez zpoždění) – nový běh cost-lab jen od 2023.
+3. Libor: upravit instrukce projektu na claude.ai (pořád n8n + Telegram + „přegeneruj n8n“).
+4. Čekat na data: paper bot 20–30 obchodů (Hierarchie / Donchian / soubor) → Shorty, filtr úrovní, walk-forward varianta; edge zpráv a ETF ~3/2027.
+5. Před testnetem ověřit Binance Futures pro retail z ČR/EU. Tokeny (Pythia, n8n pythia-bot, pythia cron) obnovit na začátku 12/2027.
+
+**14. 12. 2026 – ÚKLID + EDGE (Libor: „Telegram vůbec dělat nebudeme“, „další body můžeme“, SW pythia-v39):**
+- Kontrola na iPhonu (RSI, Fibonacci, plán v34–v37, ovládání grafu) – Libor: hotovo.
+- TELEGRAM odstraněn: paper-bot.mjs (zprávy bota a chyby jen do logu běhu, report()), workflow bez TELEGRAM_* secrets, README. Secrets TELEGRAM_* v repu nejsou potřeba.
+- n8n SMAZÁNO: n8n/*.json, tools/build-n8n.mjs, značky @n8n-start/@n8n-end v analysis.js, plan.js, bot.js. Pravidlo „po změně analysis.js přegeneruj n8n“ už neplatí.
+  Poznámka v kartě Upozornění opravena (žádné n8n). V gitu zůstává historie, kdyby bylo potřeba.
+- CRON-JOB.ORG připraveno: workflow_dispatch už existuje, návod v README („Přesné spouštění à 15 min“), cron GitHubu ve workflow zůstává jako záloha.
+  Čeká na Libora (token + účet). Očekávaný přínos: hierarchie PF ~1,59 → ~1,89 (cost-lab varianta C vs. D).
+- EDGE PŘEPOČTEN po opravě detekce (tools/edge-lab.mjs, větev lab-edge, výsledky v EDGE_VYSLEDKY.md): Dvojitý vrchol ↓ +7,2 % → +3,2 %, Průraz 60 ↓ a Dvojité dno ↑ bez edge,
+  Sweep minima 60 ↑ na 1D −5,7 % (t −2,95, obě půlky) = pokračování dolů. SCORE.signals: Dvojitý vrchol −2, Průlom 60 ↑ 1, Sweep minima −1, Sweep maxima +0,5, funding 0,5 / 0,5
+  (Průraz 60 a Dvojité dno vyřazeny). Ovlivňuje jen kartu Pythia skóre; plán i bot jedou podle hierarchie.
+- Ověřeno: syntaxe všech js/tools, DRY_RUN bota s mock daty (všechny 3 strategie), pythiaScore s novými skupinami. Větev lab-edge = archiv.
+
 **12. 12. 2026 16:45 – RSI + FIBONACCI (Libor „přidej všechny a udělej test“, SW pythia-v38):**
 - GRAF: RSI(14) pásmo pod svíčkami (vlastní osa 0–100, čáry 30 / 50 / 70, RSIV v configu), Fibonacci posledního pohybu (fibLeg, PAR[tf].fib: okno 120 svíček 4H/1D,
   104 1W; návraty 0,382–0,786 + extenze 1,272 / 1,618, růžově, FIB v configu; ořízne se nad RSI pásmem). Přepínače „RSI“ a „Fibonacci“.

@@ -88,7 +88,9 @@ export const SCORE = {
   tfWeight: { '4h': 0.25, '1d': 0.45, '1w': 0.30 },
   mix: { trend: 0.6, signals: 0.3, fg: 0.1 },
   recentBars: { '4h': 12, '1d': 7, '1w': 3 },
-  signals: { 'Dvojitý vrchol ↓': -3, 'Průlom 60 svíček ↑': 1, 'Průraz 60 svíček ↓': 1, 'Dvojité dno ↑': -1, 'Vysoký funding ↑': 0.5, 'Záporný funding ↑': 0.5 },
+  // 14. 12. 2026 přepočteno po opravě detekce (tools/edge-lab.mjs, EDGE_VYSLEDKY.md): Průraz 60 ↓ a Dvojité dno ↑ bez edge → vyřazeny;
+  // sweepy 60 = pokračování (po sweepu minima cena spíš dál klesá, po sweepu maxima roste) → počítají se opačně.
+  signals: { 'Dvojitý vrchol ↓': -2, 'Průlom 60 svíček ↑': 1, 'Sweep minima 60 ↑': -1, 'Sweep maxima 60 ↓': 0.5, 'Vysoký funding ↑': 0.5, 'Záporný funding ↑': 0.5 },
   long: 60, short: 40, fgLow: 20, fgHigh: 80
 };
 
@@ -107,7 +109,7 @@ export const DERIV = { fundHigh: 0.0002, fundLow: -0.00005, oiJump: 0.08, lsHigh
 // fundDefault = 8h sazba, když data chybí (Binance má historii od 9/2019; 0,01 % = základní úrok Binance).
 export const COST = { maker: 0.02, taker: 0.05, fund: true, fundDefault: 0.0001 };
 
-// Papírový bot (běží na GitHub Actions každých 15 min – tools/paper-bot.mjs, případně v n8n, stav v pythia-data/paper.json, appka ho jen zobrazuje).
+// Papírový bot (běží na GitHub Actions každých 15 min – tools/paper-bot.mjs, stav v pythia-data/paper.json, appka ho jen zobrazuje).
 // enabled = kill-switch (false → nové vstupy stop, čekající příkazy se zruší), cap = počáteční papírový kapitál v USD, tf = timeframe plánu,
 // maxRiskPct = strop rizika na obchod (Kelly ¼ ho nepřekročí), maxLev = max. hodnota pozice / kapitál, maxOpen = max. současných pozic,
 // partialPct = kolik % zavřít na cíli 1 (pak SL na vstup, zbytek na cíl 2), cooldownH = pauza po stop-lossu,
@@ -208,7 +210,7 @@ export const COL = { tech: '#5b9bff', fund: '#e8c06a', sent: '#4fd1c5', der: '#c
 
 const tOf = s => Date.parse(s + 'T00:00:00Z') / 1000;
 
-// Ověřitelné fundamentální události. Ve fázi 2 je bude doplňovat n8n + Claude.
+// Ověřitelné fundamentální události. (ETF toky a zprávy doplňuje papírový bot – etfEvents / newsEvents.)
 export const FUND = [
   { d: '2024-04-20', dir: 1, imp: 4, short: 'Halving', title: 'Halving – odměna za blok klesla na 3,125 BTC', txt: 'Nabídka nových BTC se snížila na polovinu.' },
   { d: '2024-11-05', dir: 0, imp: 4, short: 'Volby USA', title: 'Prezidentské volby v USA', txt: 'Velká makro a regulační událost pro krypto.' },
